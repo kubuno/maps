@@ -9,6 +9,17 @@ number at release time, and CI publishes that section as the GitHub Release note
 
 ## [Unreleased]
 
+### Added
+- **Mobile app: real places, directions and saved places, from your Kubuno server.** The Rust mobile app's screens
+  are now driven by the live Maps module, replacing the placeholder data. Searching a place returns real geocoding
+  results; opening one shows its card with the real name, category and address and drops its pin on the map, centred
+  on the place. « Itinéraire » computes the real route through the Maps server (OSRM): the road-following line is
+  drawn on the map, with the alternatives, the total time and distance, and the turn-by-turn steps in French, and
+  switching between car, bike and foot recomputes it. « Démarrer » runs a turn-by-turn navigation that advances
+  through the steps with the remaining time and distance. « Enregistrer » saves a place to your account and the
+  library sheet lists your saved places (and says so when there are none). The map still uses the themed basemap
+  snapshots; live vector tiles are not here yet. Verified live on Android against a Kubuno server.
+
 ### Changed
 - **Cosmos view: the celestial bodies are now real asset files.** The 3D models of the Sun, the planets and the
   moons, and their surface maps, were extracted from the code and the runtime CDN into a shared asset catalogue

@@ -15,8 +15,13 @@ kubuno-mobile-render  = { workspace = true }
 kubuno-mobile-account = { workspace = true }
 kubuno-mobile-signin  = { workspace = true }
 log                   = "0.4"
-# The module's shared engine (../../../common/core): the Web Mercator projection the map draws with.
+# The module's shared engine (../../../common/core): the Web Mercator projection the map draws with, and the
+# shared distance / duration formatters and geodesic maths the view-model reuses.
 kubuno-maps-core     = { workspace = true }
+# Parsing the Maps server's JSON (geocode results, routes, saved places). Same versions as the account crate's,
+# already in the mobile lockfile, so no new dependency is pulled in.
+serde                = { version = "1", features = ["derive"] }
+serde_json           = "1"
 
 [dev-dependencies]
 # The examples write the rendered screens as PNG files (same tiny-skia as the renderer, plus its PNG encoder).

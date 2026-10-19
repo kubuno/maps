@@ -147,6 +147,77 @@ impl Viewport {
 /// A route geometry: `lon,lat` points.
 type Route = Rc<Vec<(f64, f64)>>;
 
+// ── Live overlay (the real view-model's route, selected marker and camera) ───────────────────────────────────────
+//
+// The app owns no handle to the registered `MapView`, so the live data it draws - the computed route, the selected
+// place pin, and where to centre the map - lives in this thread-local overlay (UI thread only, like the host-control
+// registry). The app sets it from its event handlers; `MapView::paint` reads it; a version counter folded into
+// `MapView::version` makes the painter re-rasterise when it changes.
+
+use std::cell::RefCell as StdRefCell;
+
+#[derive(Default)]
+struct Overlay {
+    /// The real route geometry to draw (replaces the demo route when present), `(lon, lat)` per point.
+    route: Option<Route>,
+    /// The selected place pin, `(lon, lat)`; drawn in place of the centred idle pin.
+    marker: Option<(f64, f64)>,
+    /// A requested map centre, `(lon, lat)`, applied once on the next paint (so the user can pan away afterwards).
+    focus: Option<(f64, f64)>,
+    /// Bumped on every change, part of [`MapView::version`].
+    version: u64,
+}
+
+thread_local! {
+    static OVERLAY: StdRefCell<Overlay> = StdRefCell::new(Overlay::default());
+}
+
+fn overlay_version() -> u64 {
+    OVERLAY.with(|o| o.borrow().version)
+}
+
+fn with_overlay_mut(f: impl FnOnce(&mut Overlay)) {
+    OVERLAY.with(|o| {
+        let mut o = o.borrow_mut();
+        f(&mut o);
+        o.version = o.version.wrapping_add(1);
+    });
+}
+
+/// Draw `points` (`lon, lat`) as the map's route (replacing the demo route). Takes effect on `Route="true"` screens.
+pub fn set_route(points: Vec<(f64, f64)>) {
+    with_overlay_mut(|o| o.route = Some(Rc::new(points)));
+}
+
+/// Clear the live route (fall back to the demo route on `Route="true"` screens).
+pub fn clear_route() {
+    with_overlay_mut(|o| o.route = None);
+}
+
+/// Drop the selected-place pin at `(lon, lat)` (shown instead of the centred idle pin).
+pub fn set_marker(lon: f64, lat: f64) {
+    with_overlay_mut(|o| o.marker = Some((lon, lat)));
+}
+
+/// Clear the selected-place pin.
+pub fn clear_marker() {
+    with_overlay_mut(|o| o.marker = None);
+}
+
+/// Centre the map on `(lon, lat)` (applied once, then the user may pan freely). Clamped to the captured region.
+pub fn focus(lon: f64, lat: f64) {
+    with_overlay_mut(|o| o.focus = Some((lon, lat)));
+}
+
+/// Clear the live route, the selected pin and any pending camera move (returning to the home map).
+pub fn clear() {
+    with_overlay_mut(|o| {
+        o.route = None;
+        o.marker = None;
+        o.focus = None;
+    });
+}
+
 /// How to draw one level into the surface.
 #[derive(Debug)]
 struct Placement {
@@ -162,8 +233,10 @@ pub struct MapView {
     version: Cell<u64>,
     /// The decoded level rasters (decoded on first use).
     levels: RefCell<Vec<Option<Rc<Pixmap>>>>,
-    /// The parsed route (parsed on first use).
+    /// The parsed demo route (parsed on first use; the fallback when no live route is set).
     route: RefCell<Option<Route>>,
+    /// The last camera focus applied from the overlay, so a `focus(..)` request recentres the map exactly once.
+    last_focus: Cell<Option<(f64, f64)>>,
 }
 
 impl Default for MapView {
@@ -173,6 +246,7 @@ impl Default for MapView {
             version: Cell::new(0),
             levels: RefCell::new(vec![None; LEVELS.len()]),
             route: RefCell::new(None),
+            last_focus: Cell::new(None),
         }
     }
 }
@@ -216,6 +290,17 @@ impl HostControl for MapView {
     }
 
     fn paint(&self, canvas: &mut HostCanvas<'_, '_>, el: &HostElement<'_>, _rect: HostRect) {
+        // Apply a pending camera move once (set the centre without bumping the version, so paint cannot loop).
+        let pending = OVERLAY.with(|o| o.borrow().focus);
+        if let Some(target) = pending {
+            if self.last_focus.get() != Some(target) {
+                let mut v = self.viewport.get();
+                v.cx = mercator_x(target.0);
+                v.cy = mercator_y(target.1);
+                self.viewport.set(v.clamped());
+                self.last_focus.set(Some(target));
+            }
+        }
         // Full-bleed: the whole surface, behind the system bars too.
         let (sw, sh) = (canvas.width(), canvas.height());
         let d = canvas.dpr();
@@ -225,16 +310,27 @@ impl HostControl for MapView {
         if let Some(img) = self.level_pixmap(p.level) {
             canvas.draw_image(&img, p.sx, p.sy, p.scale);
         }
+        let live_route = OVERLAY.with(|o| o.borrow().route.clone());
+        let marker = OVERLAY.with(|o| o.borrow().marker);
         if el.attr("Route").as_deref() == Some("true") {
-            let pts: Vec<(f32, f32)> = self.route().iter().map(|&(lo, la)| v.project(lo, la, sw, sh)).collect();
-            canvas.stroke_polyline(&pts, 11.0 * d, Rgba::WHITE);
-            canvas.stroke_polyline(&pts, 7.0 * d, ACCENT);
+            // The live computed route when there is one, else the embedded demo route.
+            let route = live_route.unwrap_or_else(|| self.route());
+            let pts: Vec<(f32, f32)> = route.iter().map(|&(lo, la)| v.project(lo, la, sw, sh)).collect();
+            if pts.len() >= 2 {
+                canvas.stroke_polyline(&pts, 11.0 * d, Rgba::WHITE);
+                canvas.stroke_polyline(&pts, 7.0 * d, ACCENT);
+            }
             if let (Some(&(ox, oy)), Some(&(dx, dy))) = (pts.first(), pts.last()) {
                 canvas.fill_circle(ox, oy, 9.0 * d, Rgba::WHITE);
                 canvas.fill_circle(ox, oy, 6.0 * d, ACCENT);
                 canvas.fill_circle(dx, dy, 9.0 * d, Rgba::WHITE);
                 canvas.fill_circle(dx, dy, 6.0 * d, DESTINATION);
             }
+        } else if let Some((lo, la)) = marker {
+            // A selected place: its pin, its tip at the projected point.
+            let (px, py) = v.project(lo, la, sw, sh);
+            let s = 48.0 * d;
+            canvas.draw_icon("MapPin", px - s / 2.0, py - s, s, s, s, PIN);
         } else if el.attr("Marker").as_deref() != Some("none") {
             // Idle / place map: a centred location pin.
             canvas.draw_icon("MapPin", 0.0, 0.0, sw, sh, 48.0 * d, PIN);
@@ -260,7 +356,8 @@ impl HostControl for MapView {
     }
 
     fn version(&self) -> u64 {
-        self.version.get()
+        // The viewport version and the live overlay version: either changing re-rasterises the map.
+        self.version.get().wrapping_mul(31).wrapping_add(overlay_version())
     }
 
     fn pan(&self, dx: f32, dy: f32) {

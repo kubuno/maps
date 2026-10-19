@@ -17,10 +17,12 @@ fn main() {
         for hit in view_hits(view, width, height, font.as_ref(), None) {
             let (cx, cy) = (hit.rect.x + hit.rect.w / 2.0, hit.rect.y + hit.rect.h / 2.0);
             let handlers: Vec<String> = hit.events.iter().map(|(e, h)| format!("On{e}={h}")).collect();
+            let item = hit.item.map(|i| format!("#{i}")).unwrap_or_default();
             println!(
-                "  {:<24} {:<5} centre=({:.0},{:.0}) {}",
+                "  {:<24} {:<5} {:<4} centre=({:.0},{:.0}) {}",
                 hit.name.as_deref().unwrap_or("-"),
                 if hit.field.is_some() { "field" } else { "" },
+                item,
                 cx,
                 cy,
                 handlers.join(" ")

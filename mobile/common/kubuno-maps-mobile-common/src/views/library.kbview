@@ -35,29 +35,17 @@
     </Stack>
     <Separator/>
 
-    <Stack Direction="LeftToRight" CrossAlign="Center" Gap="16" Padding="20, 12, 12, 12">
-      <Icon Name="Bookmark" Size="22" ForeColor="#1A73E8"/>
-      <Stack Stack.Fill="true" Gap="1">
-        <Label Text="Maison" Role="Body" ForeColor="#202124" Overflow="Ellipsis"/>
-        <Label Text="8 rue des Lilas, 75011 Paris" Role="Meta" ForeColor="#5F6368" Overflow="Ellipsis"/>
+    <!-- Status line (e.g. loading / empty), then one row per saved place of the account; tap to open it. -->
+    <Label Text="{Bind library_status}" Role="Meta" ForeColor="#5F6368" Padding="20, 8, 20, 0"/>
+    <Repeater Items="saved">
+      <Stack x:Name="saved_place" OnClick="pick_saved" Direction="LeftToRight" CrossAlign="Center" Gap="16" Padding="20, 12, 12, 12">
+        <Icon Name="Bookmark" Size="22" ForeColor="#1A73E8"/>
+        <Stack Stack.Fill="true" Gap="1">
+          <Label Text="{Bind name}" Role="Body" ForeColor="#202124" Overflow="Ellipsis"/>
+          <Label Text="{Bind detail}" Role="Meta" ForeColor="#5F6368" Overflow="Ellipsis"/>
+        </Stack>
       </Stack>
-    </Stack>
-    <Separator/>
-    <Stack Direction="LeftToRight" CrossAlign="Center" Gap="16" Padding="20, 12, 12, 12">
-      <Icon Name="Bookmark" Size="22" ForeColor="#1A73E8"/>
-      <Stack Stack.Fill="true" Gap="1">
-        <Label Text="Travail" Role="Body" ForeColor="#202124" Overflow="Ellipsis"/>
-        <Label Text="Tour Kubuno, La Défense" Role="Meta" ForeColor="#5F6368" Overflow="Ellipsis"/>
-      </Stack>
-    </Stack>
-    <Separator/>
-    <Stack Direction="LeftToRight" CrossAlign="Center" Gap="16" Padding="20, 12, 12, 12">
-      <Icon Name="Bookmark" Size="22" ForeColor="#1A73E8"/>
-      <Stack Stack.Fill="true" Gap="1">
-        <Label Text="Musée d'Art Moderne" Role="Body" ForeColor="#202124" Overflow="Ellipsis"/>
-        <Label Text="5 avenue des Arts, 75012 Paris" Role="Meta" ForeColor="#5F6368" Overflow="Ellipsis"/>
-      </Stack>
-    </Stack>
+    </Repeater>
   </Stack>
 
   <Stack Dock="Fill" BackColor="#5F6368"/>
