@@ -5,7 +5,9 @@
 use kubuno_maps_desktop_common::{app, platform::Platform};
 
 fn main() {
-    let mut platform = Platform::default();
-    platform.name = "macos";
+    let platform = Platform {
+        name: "macos",
+        ..Platform::default()
+    };
     std::process::exit(app::run(platform, &app::TextUi));
 }
