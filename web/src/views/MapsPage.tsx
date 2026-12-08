@@ -33,7 +33,7 @@ import { POI_CHIPS, fetchNearbyPois, poiToSearchResult, type Poi } from '../serv
 import { type RouteResult, type RouteGeometry } from '../services/routing'
 import { useSketch } from '../maps-app/useSketch'
 import { copyKubunoData, openLabelPicker, pointEnvelope, routeEnvelope, viewEnvelope } from '../services/kubunoData'
-import { MapsSketchPanel } from '../maps-app/MapsSketchPanel'
+import MapsSketchPanel from '../maps-app/MapsSketchPanel'
 import MapsPlacesPanel, {
   type Collection, type HistoryEntry, type PlacePatch,
 } from './MapsPlacesPanel'

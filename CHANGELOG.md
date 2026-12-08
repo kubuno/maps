@@ -21,6 +21,10 @@ number at release time, and CI publishes that section as the GitHub Release note
   snapshots; live vector tiles are not here yet. Verified live on Android against a Kubuno server.
 
 ### Changed
+- **Sketch panel is now a Visual Studio-designable view.** The sketch tools panel (drawing tools, colour palette,
+  drawn items, save/share and saved sketches) is now a `.kbcontrol` with a TypeScript code-behind, editable in the
+  Visual Studio designer like the other converted Maps screens. Behaviour and translations are unchanged; the
+  heavy surfaces (map, 3D cosmos, elevation chart, logo and icons) intentionally stay React.
 - **Cosmos view: the celestial bodies are now real asset files.** The 3D models of the Sun, the planets and the
   moons, and their surface maps, were extracted from the code and the runtime CDN into a shared asset catalogue
   (`common/assets/cosmos`): one Wavefront `.obj` model per body (plus a flat ring for Jupiter, Saturn and Uranus),

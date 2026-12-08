@@ -1,0 +1,140 @@
+<!-- MapsSketchPanel - converted from MapsSketchPanel.tsx by @kubuno/views-migrate (partial: see the TODO comments and the report). -->
+<UserControl x:Props="MapsSketchPanelProps">
+  <Stack Gap="12">
+    <Panel Class="grid grid-cols-4 gap-1.5">
+      <!-- TODO(views-migrate): a list callback destructuring its item -->
+      <ReactHost Component="{Binding Part1}" Props="{Binding part1_props}"/>
+    </Panel>
+    <Stack Direction="LeftToRight" Gap="6" CrossAlign="Center">
+      <Repeater ItemKey="key" ItemsSource="{Binding rows_sketch_colors}">
+        <!-- TODO(views-migrate): <button> with a computed style -->
+        <ReactHost Component="{Binding Part2}" Props="{Binding part2_props}"/>
+      </Repeater>
+    </Stack>
+    <Panel ForeColor="TextSecondary" BackColor="Surface1" Visible="{Binding show_s_tool_none}" Class="px-3 py-2 rounded-lg text-[11px]">
+      <Label HtmlTag="Span" InheritFontSize="true" Overflow="Wrap" Text="{Binding text}"/>
+      <Stack Direction="LeftToRight" Visible="{Binding show_multi_active_s_draft_count}" Class="mt-2">
+        <Panel AccessibleRole="PushButton"
+               AutoSize="true"
+               Class="flex items-center gap-1 px-2 py-1 rounded bg-primary text-white text-[11px] font-medium hover:bg-primary-hover"
+               OnClick="panel_click">
+          <Icon Name="Check" Size="12"/>
+          <Label HtmlTag="Span" InheritFontSize="true" Overflow="Wrap" Text="{Binding text2}"/>
+        </Panel>
+        <Panel AccessibleRole="PushButton"
+               AutoSize="true"
+               ForeColor="TextSecondary"
+               Class="flex items-center gap-1 px-2 py-1 rounded border border-border text-[11px] hover:bg-surface-2"
+               OnClick="panel_click2">
+          <Icon Name="X" Size="12"/>
+          <Label HtmlTag="Span" InheritFontSize="true" Overflow="Wrap" Text="{Binding text3}"/>
+        </Panel>
+      </Stack>
+    </Panel>
+    <Stack Gap="2" Visible="{Binding show_s_features}" Class="max-h-56 overflow-y-auto">
+      <Repeater ItemKey="key" ItemsSource="{Binding rows_features}">
+        <Stack Direction="LeftToRight" CrossAlign="Center" Class="px-2 py-1.5 rounded-lg hover:bg-surface-1 group">
+          <!-- TODO(views-migrate): <span> with a computed style -->
+          <ReactHost Component="{Binding Part3}" Props="{Binding part3_props}"/>
+          <!-- TODO(views-migrate): <Icon> is no .kbview element (a local or dynamic component) -->
+          <ReactHost Component="{Binding Part4}" Props="{Binding part4_props}"/>
+          <!-- TODO(views-migrate): <input> has no .kbview element yet -->
+          <ReactHost Component="{Binding Part5}" Props="{Binding part5_props}" Visible="{Binding editable}"/>
+          <Label HtmlTag="Span"
+                 Text="{Binding span_text}"
+                 Role="Meta"
+                 ForeColor="TextSecondary"
+                 Visible="{Binding show_not_editable}"
+                 Class="flex-1 min-w-0"/>
+          <Panel AccessibleRole="PushButton"
+                 AutoSize="true"
+                 Class="text-text-tertiary hover:text-danger opacity-0 group-hover:opacity-100 transition-opacity flex-shrink-0"
+                 OnClick="panel_click3">
+            <Icon Name="Trash2" Size="13"/>
+          </Panel>
+        </Stack>
+      </Repeater>
+      <Stack Direction="LeftToRight" Gap="12" Class="px-1 pt-1">
+        <Panel AccessibleRole="PushButton"
+               AutoSize="true"
+               Class="text-[11px] text-text-tertiary hover:text-primary flex items-center gap-1"
+               OnClick="panel_click4">
+          <Icon Name="Undo2" Size="11"/>
+          <Label HtmlTag="Span" InheritFontSize="true" Overflow="Wrap" Text="{Binding text4}"/>
+        </Panel>
+        <Panel AccessibleRole="PushButton"
+               AutoSize="true"
+               Class="text-[11px] text-text-tertiary hover:text-danger flex items-center gap-1"
+               OnClick="panel_click5">
+          <Icon Name="Trash2" Size="11"/>
+          <Label HtmlTag="Span" InheritFontSize="true" Overflow="Wrap" Text="{Binding text5}"/>
+        </Panel>
+      </Stack>
+    </Stack>
+    <Stack Class="border-t border-border pt-3">
+      <!-- TODO(views-migrate): <input> has no .kbview element yet -->
+      <ReactHost Component="{Binding Part6}" Props="{Binding part1_props}"/>
+      <Stack Direction="LeftToRight">
+        <Panel AccessibleRole="PushButton"
+               AutoSize="true"
+               Enabled="{Binding enabled_unless_s_busy}"
+               Class="flex-1 flex items-center justify-center gap-1.5 py-1.5 rounded-lg bg-primary text-white text-xs font-medium hover:bg-primary-hover disabled:opacity-50"
+               OnClick="panel_click6">
+          <Icon Name="Save" Size="13"/>
+          <Label HtmlTag="Span" InheritFontSize="true" Overflow="Wrap" Text="{Binding text6}"/>
+        </Panel>
+        <Panel AccessibleRole="PushButton"
+               AutoSize="true"
+               ForeColor="TextSecondary"
+               ToolTip="{Binding new_tooltip}"
+               Class="flex items-center justify-center px-2.5 py-1.5 rounded-lg border border-border hover:bg-surface-1"
+               OnClick="panel_click7">
+          <Icon Name="FilePlus" Size="14"/>
+        </Panel>
+        <Panel AccessibleRole="PushButton"
+               AutoSize="true"
+               Enabled="{Binding enabled_unless_s_busy2}"
+               ForeColor="TextSecondary"
+               ToolTip="{Binding share_tooltip}"
+               Visible="{Binding allowSharing}"
+               Class="flex items-center justify-center px-2.5 py-1.5 rounded-lg border border-border hover:bg-surface-1 disabled:opacity-50"
+               OnClick="panel_click8">
+          <Icon Name="Share2" Size="14"/>
+        </Panel>
+      </Stack>
+      <Label Text="{Binding p_text}"
+             Overflow="Wrap"
+             ForeColor="TextTertiary"
+             BackColor="Surface1"
+             Visible="{Binding show_s_share_url}"
+             Class="text-[10px] break-all rounded px-2 py-1"/>
+    </Stack>
+    <Stack Gap="2" Visible="{Binding show_s_sketches}" Class="border-t border-border pt-2">
+      <Label Text="{Binding saved_title}"
+             Overflow="Wrap"
+             ForeColor="TextTertiary"
+             Class="text-[10px] uppercase tracking-wide px-1 mb-0.5"/>
+      <Repeater ItemKey="key" ItemsSource="{Binding rows_sketches}">
+        <Panel Class="{Binding div_class}">
+          <Panel AccessibleRole="PushButton" AutoSize="true" Class="flex-1 min-w-0 text-left" OnClick="panel_click9">
+            <Label Text="{Binding sk.name}" Role="Meta" FontWeight="Medium" ForeColor="TextPrimary"/>
+            <Label Text="{Binding p_text}" Overflow="Wrap" ForeColor="TextTertiary" Class="text-[10px]"/>
+          </Panel>
+          <Panel AccessibleRole="PushButton"
+                 AutoSize="true"
+                 Class="text-text-tertiary hover:text-danger opacity-0 group-hover:opacity-100 transition-opacity flex-shrink-0"
+                 OnClick="panel_click10">
+            <Icon Name="Trash2" Size="13"/>
+          </Panel>
+        </Panel>
+      </Repeater>
+    </Stack>
+    <Panel AccessibleRole="PushButton"
+           AutoSize="true"
+           Class="self-start flex items-center gap-1 text-[11px] text-text-tertiary hover:text-primary"
+           OnClick="panel_click11">
+      <Icon Name="Plus" Size="11" Class="rotate-45"/>
+      <Label HtmlTag="Span" InheritFontSize="true" Overflow="Wrap" Text="{Binding text7}"/>
+    </Panel>
+  </Stack>
+</UserControl>
