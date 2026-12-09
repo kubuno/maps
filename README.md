@@ -73,10 +73,10 @@ bash build_kbpkg.sh --install              # build, install into the module stor
 
 ### Desktop app
 
-The native client lives in `desktop/`, one Cargo workspace for every operating system, independent of the server's: `desktop/common` is the portable app, `desktop/windows` the Win32 window and the `kubuno-maps.exe` entry point (live themed map, basemaps, search, saved places), and `desktop/linux` and `desktop/macos` are thin entry points running the portable app with no OS-specific override yet. It is built on the Kubuno desktop framework (the `desktop/` folder of [`kubuno/core`](https://github.com/kubuno/core), by git tag, linked statically), with the portable raster renderer by default (`KUBUNO_RENDERER=d2d` selects Direct2D). The conversion plan is in [`DESKTOP-CONVERSION.md`](DESKTOP-CONVERSION.md).
+The native client lives in `desktop/`, one Cargo workspace for every operating system, independent of the server's: `desktop/common` is the portable app, `desktop/windows` the Win32 window and the `kubuno-maps.exe` entry point (live themed map, basemaps, search, saved places), and `desktop/linux` and `desktop/macos` are thin entry points running the portable app with no OS-specific override yet. It is built on the Kubuno desktop framework (the `desktop/` folder of [`kubuno/core`](https://github.com/kubuno/core), by git tag, linked statically), with the portable raster renderer by default (`KUBUNO_RENDERER=d2d` selects Direct2D). The status of the native apps (what is done, what remains) is in [`DESKTOP-CONVERSION.md`](DESKTOP-CONVERSION.md); the mobile app is described in [`mobile/README.md`](mobile/README.md).
 
 ```powershell
-cd desktop; cargo build --release -p kubuno-maps-desktop   # → targeteleasekubuno-maps.exe
+cd desktop; cargo build --release -p kubuno-maps-desktop   # -> target/release/kubuno-maps.exe
 ```
 
 ### Visual Studio
