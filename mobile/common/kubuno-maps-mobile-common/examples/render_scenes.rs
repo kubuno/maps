@@ -13,8 +13,8 @@ fn view_of(scene: &str) -> &'static str {
     match scene {
         "search" | "explore" => SEARCH,
         "place" => PLACE,
-        "directions" => DIRECTIONS,
-        "navigation" => NAVIGATION,
+        "directions" | "directions_here" => DIRECTIONS,
+        "navigation" | "navigation_live" => NAVIGATION,
         "library" | "tracks" => LIBRARY,
         "track" => TRACK,
         "layers" => LAYERS,

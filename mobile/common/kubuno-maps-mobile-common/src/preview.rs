@@ -7,7 +7,12 @@ use crate::controls::{elevation, map_view};
 use crate::tiles::{FetchFuture, TileKey, TileProvider, TileStore};
 use crate::net::{NavStep, Place, RouteOption, Trace, Track, TrackPoint};
 use crate::tracks::{self, Opened, Tab};
-use crate::{publish, Screen, STATE};
+use std::sync::Arc;
+use std::time::SystemTime;
+
+use kubuno_mobile_platform::location::{self, Permission, Position, ScriptedLocator};
+
+use crate::{locate, nav, publish, Screen, STATE};
 
 /// A tile of central Paris at zoom 11, saved once from the OpenFreeMap planet tiles (shared with the engine's tests).
 const PARIS_Z11: &[u8] = include_bytes!("../../../../common/core/tests/fixtures/paris-11-1037-704.pbf");
@@ -66,7 +71,10 @@ fn place(name: &str, detail: &str, lat: f64, lng: f64, category: &str) -> Place 
 }
 
 /// The scenes [`scene`] knows, in the order the example renders them.
-pub const SCENES: &[&str] = &["home", "search", "explore", "place", "directions", "navigation", "library", "tracks", "track", "layers"];
+pub const SCENES: &[&str] = &[
+    "home", "search", "explore", "place", "directions", "navigation", "library", "tracks", "track", "layers", "locate", "locate_denied",
+    "directions_here", "navigation_live",
+];
 
 /// A made-up hike near the centre of the embedded map, with an elevation profile.
 fn sample_track() -> Track {
@@ -117,6 +125,9 @@ fn sample_route() -> RouteOption {
 /// Put the app in `name` (one of [`SCENES`]) with sample data, ready to render.
 pub fn scene(name: &str) {
     crate::register_host_control_for_preview();
+    // The device can locate itself (the « Ma position » button shows); the scenes below script what they need.
+    scripted(Permission::Granted);
+    map_view::set_me(None);
     map_view::clear();
     // The map looks at central Paris, where the fixture tile is.
     map_view::look_at(2.3522, 48.8566, 13.0);
@@ -171,7 +182,7 @@ pub fn scene(name: &str) {
             map_view::look_at(2.3691, 48.8531, 13.5);
             STATE.with(|s| s.borrow_mut().place_notice = "Coordonnées copiées".into());
         }
-        "directions" | "navigation" => {
+        "directions" | "navigation" | "directions_here" => {
             let route = sample_route();
             let line = vec![(2.352, 48.857), (2.356, 48.859), (2.360, 48.861), (2.364, 48.862)];
             map_view::fit(&line);
@@ -209,5 +220,86 @@ pub fn scene(name: &str) {
         "layers" => STATE.with(|s| s.borrow_mut().screen = Screen::Layers),
         _ => {}
     }
+    located_scene(name);
     publish();
+}
+
+/// A made-up fix at `(lng, lat)` for the scenes.
+fn fix(lng: f64, lat: f64, accuracy_m: f64) -> Position {
+    Position {
+        latitude: lat,
+        longitude: lng,
+        accuracy_m,
+        altitude_m: None,
+        heading_deg: None,
+        speed_mps: None,
+        timestamp: SystemTime::now(),
+    }
+}
+
+/// A scripted locator, so the « Ma position » button shows and the app finds a position without a device.
+fn scripted(permission: Permission) -> Arc<ScriptedLocator> {
+    let loc = Arc::new(ScriptedLocator::default());
+    if let Ok(mut p) = loc.permission.lock() {
+        *p = permission;
+    }
+    location::install(loc.clone());
+    loc
+}
+
+/// The road the live navigation scene drives, `(lng, lat)`: about 1.1 km across the centre of the embedded map.
+fn road() -> Vec<(f64, f64)> {
+    (0..=22)
+        .map(|i| {
+            let t = f64::from(i) / 22.0;
+            (2.3500 + 0.0140 * t, 48.8560 + 0.0060 * t + 0.0008 * (t * 6.0).sin())
+        })
+        .collect()
+}
+
+/// The scenes that need the position (the locator, the blue dot, the guidance). Called by [`scene`] for them.
+fn located_scene(name: &str) {
+    match name {
+        "locate" | "directions_here" => {
+            scripted(Permission::Granted);
+            let me = fix(2.3560, 48.8590, 180.0);
+            locate::set_me(me);
+            if name == "locate" {
+                map_view::look_at(me.longitude, me.latitude, 14.5);
+            }
+        }
+        "locate_denied" => {
+            scripted(Permission::Denied);
+            locate::set_notice(locate::error_text(&kubuno_mobile_platform::PlatformError::PermissionDenied("location")));
+        }
+        "navigation_live" => {
+            let loc = scripted(Permission::Granted);
+            let line = road();
+            let route = RouteOption {
+                duration_secs: 780.0,
+                distance_m: 1_100.0,
+                geometry: line.clone(),
+                steps: vec![
+                    NavStep { instruction: "Départ sur Avenue des Arts".into(), distance_m: 250.0, lng: line[0].0, lat: line[0].1 },
+                    NavStep { instruction: "Tournez à droite sur Quai de la Rapée".into(), distance_m: 500.0, lng: line[5].0, lat: line[5].1 },
+                    NavStep { instruction: "Tournez à gauche sur Rue de Lyon".into(), distance_m: 350.0, lng: line[16].0, lat: line[16].1 },
+                    NavStep { instruction: "Arrivée".into(), distance_m: 0.0, lng: line[22].0, lat: line[22].1 },
+                ],
+            };
+            map_view::set_route(line.clone());
+            STATE.with(|s| {
+                let mut s = s.borrow_mut();
+                s.dir_dest = Some(place("Place de la Bastille", "", line[22].1, line[22].0, "tourism"));
+                s.routes = vec![route];
+                s.route_sel = 0;
+                s.screen = Screen::Directions;
+            });
+            nav::start();
+            // The user, 40 % of the way along and a little to the side of the line: what the guidance would show.
+            let at = line[9];
+            loc.emit(Ok(fix(at.0 + 0.00004, at.1 + 0.00003, 8.0)));
+            kubuno_mobile_render::run_ui_tasks();
+        }
+        _ => {}
+    }
 }

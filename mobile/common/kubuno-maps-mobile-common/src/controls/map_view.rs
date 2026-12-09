@@ -34,6 +34,13 @@ const LAND: Rgba = Rgba::rgb(0xe6, 0xea, 0xe3);
 /// The map zoom the app starts at (city scale), and the one a selected place is brought to when the map is further out.
 const START_ZOOM: f64 = 13.0;
 const PLACE_ZOOM: f64 = 15.0;
+/// The zoom the map keeps while following the user in navigation.
+const FOLLOW_ZOOM: f64 = 16.0;
+/// The blue dot of the user's position (same blue as the Android system dot), and its translucent accuracy circle.
+const ME: Rgba = Rgba::rgb(0x42, 0x85, 0xf4);
+const ME_HALO: Rgba = Rgba(0x42, 0x85, 0xf4, 0x33);
+/// Metres per equator-circumference: the ground size of the world, to turn an accuracy radius into pixels.
+const EQUATOR_M: f64 = 40_075_016.686;
 /// The most place names drawn at once.
 const MAX_LABELS: usize = 70;
 
@@ -96,6 +103,8 @@ struct Overlay {
     marker: Option<(f64, f64)>,
     /// The account's saved places.
     saved: Vec<(f64, f64)>,
+    /// The user's position `(lon, lat, accuracy radius in metres)`: the blue dot and its accuracy circle.
+    me: Option<(f64, f64, f64)>,
     /// The pending camera move and how many were requested (so each is applied exactly once).
     camera: Option<Camera>,
     camera_seq: u64,
@@ -165,6 +174,26 @@ pub fn focus(lon: f64, lat: f64) {
     move_camera(Camera::At { lon, lat, zoom: None, min_zoom: Some(PLACE_ZOOM) });
 }
 
+/// Keep the map on the user while navigating: centre on `(lon, lat)`, at street level or closer (applied once per call).
+pub fn follow(lon: f64, lat: f64) {
+    move_camera(Camera::At { lon, lat, zoom: None, min_zoom: Some(FOLLOW_ZOOM) });
+}
+
+/// Show the user's position (`(lon, lat, accuracy radius in metres)`) as a blue dot with its accuracy circle; `None`
+/// removes it. Does nothing when it is the position already shown.
+pub fn set_me(me: Option<(f64, f64, f64)>) {
+    if OVERLAY.with(|o| o.borrow().me == me) {
+        return;
+    }
+    with_overlay_mut(|o| o.me = me);
+}
+
+/// The position the blue dot shows (tests).
+#[cfg(test)]
+pub(crate) fn me() -> Option<(f64, f64, f64)> {
+    OVERLAY.with(|o| o.borrow().me)
+}
+
 /// Centre the map on `(lon, lat)` at exactly `zoom` (applied once).
 #[cfg(any(test, feature = "preview"))]
 pub fn look_at(lon: f64, lat: f64, zoom: f64) {
@@ -193,7 +222,10 @@ pub fn clear() {
 /// Forget everything the overlay holds, saved places included (signing out).
 pub fn clear_all() {
     clear();
-    with_overlay_mut(|o| o.saved.clear());
+    with_overlay_mut(|o| {
+        o.saved.clear();
+        o.me = None;
+    });
 }
 
 /// What the map last painted: the viewport, the world size and the surface size (physical px). The app reads it to turn
@@ -423,9 +455,9 @@ impl HostControl for MapView {
         let exact = self.draw_tiles(canvas, v, world, d);
         self.draw_labels(canvas, &exact, v, world, d);
 
-        let (route, track, marker, saved) = OVERLAY.with(|o| {
+        let (route, track, marker, saved, me) = OVERLAY.with(|o| {
             let o = o.borrow();
-            (o.route.clone(), o.track.clone(), o.marker, o.saved.clone())
+            (o.route.clone(), o.track.clone(), o.marker, o.saved.clone(), o.me)
         });
         let project = |&(lo, la): &(f64, f64)| v.project(lo, la, world, sw, sh);
         let on_route_screen = el.attr("Route").as_deref() == Some("true");
@@ -471,6 +503,20 @@ impl HostControl for MapView {
                 let (px, py) = project(&m);
                 let s = 48.0 * d;
                 canvas.draw_icon("MapPin", px - s / 2.0, py - s, s, s, s, PIN);
+            }
+        }
+        // The user's position goes on top of everything but the data credit, on every screen.
+        if let Some((lon, lat, accuracy)) = me {
+            let (x, y) = project(&(lon, lat));
+            if x > -200.0 * d && x < sw + 200.0 * d && y > -200.0 * d && y < sh + 200.0 * d {
+                // Ground metres per physical pixel at this latitude and zoom.
+                let metres_per_px = lat.to_radians().cos() * EQUATOR_M / world;
+                let radius = if accuracy.is_finite() && metres_per_px > 0.0 { (accuracy / metres_per_px) as f32 } else { 0.0 };
+                if radius > 12.0 * d {
+                    canvas.fill_circle(x, y, radius.min(sw.max(sh)), ME_HALO);
+                }
+                canvas.fill_circle(x, y, 11.0 * d, Rgba::WHITE);
+                canvas.fill_circle(x, y, 8.0 * d, ME);
             }
         }
     }

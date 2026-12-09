@@ -16,6 +16,11 @@
 mod cache;
 mod controls;
 mod explore;
+#[cfg(test)]
+mod geo_tests;
+mod guidance;
+mod locate;
+mod nav;
 mod net;
 pub mod raster;
 #[cfg(feature = "preview")]
@@ -31,10 +36,10 @@ pub use controls::elevation::ElevationChart;
 pub use controls::map_view::MapView;
 
 use std::cell::RefCell;
-use std::time::Duration;
 
 use kubuno_maps_core::format::fmt_distance;
 use kubuno_mobile_account::{platform_store, spawn, ApiClient, ApiError, ErrorClass, Session};
+use kubuno_mobile_platform::location::{Position, WatchHandle};
 use kubuno_mobile_platform::storage::AppDir;
 use kubuno_mobile_render::{input_focus, post_ui, register_host_control, set_data, App, Scope, TapEvent};
 
@@ -108,7 +113,8 @@ struct State {
     session: Option<Session>,
     account_label: String,
     account_server: String,
-    /// The current origin for directions, `(lng, lat)` (the map centre; Paris until there is a location source).
+    /// The fallback origin for directions, `(lng, lat)`: the map centre (Paris at first), used while the user's position
+    /// is not known.
     center: (f64, f64),
 
     // Search.
@@ -137,7 +143,15 @@ struct State {
     dir_status: String,
     dir_gen: u64,
 
-    // Navigation (simulated, no GPS).
+    // The user's position: the last fix (the blue dot, the start of directions), the line saying what went wrong with
+    // the location, the passive watch behind the dot and the guidance watch of the navigation.
+    me: Option<Position>,
+    loc_notice: String,
+    loc_watch: Option<WatchHandle>,
+    nav_watch: Option<WatchHandle>,
+
+    // Navigation (real guidance from the position; simulated when there is no position source).
+    nav_live: nav::Live,
     nav_active: bool,
     nav_gen: u64,
     nav_distance: String,
@@ -180,6 +194,11 @@ impl State {
             route_sel: 0,
             dir_status: String::new(),
             dir_gen: 0,
+            me: None,
+            loc_notice: String::new(),
+            loc_watch: None,
+            nav_watch: None,
+            nav_live: nav::Live::new(),
             nav_active: false,
             nav_gen: 0,
             nav_distance: String::new(),
@@ -260,11 +279,7 @@ fn publish() {
         let s = s.borrow();
         let sel = s.selected.as_ref();
         let steps = s.routes.get(s.route_sel).map(|r| r.steps.as_slice()).unwrap_or(&[]);
-        let (origin, dest) = if s.dir_reversed {
-            (s.dir_dest.as_ref().map(|p| p.name.clone()).unwrap_or_default(), "Centre de la carte".to_string())
-        } else {
-            ("Centre de la carte".to_string(), s.dir_dest.as_ref().map(|p| p.name.clone()).unwrap_or_default())
-        };
+        let (origin, dest) = endpoint_labels(&s);
         let (places_color, places_bar) = tab_colors(s.library_tab == Tab::Places);
         let (tracks_color, tracks_bar) = tab_colors(s.library_tab == Tab::Tracks);
         let (track_distance, track_gain, track_duration) =
@@ -339,6 +354,11 @@ fn publish() {
                     })
                     .collect(),
             )
+            // The user's position: the button (shown when the device can locate itself) and the line under the map.
+            .set("has_locator", flag(locate::has_locator()))
+            .set("locate_color", if s.me.is_some() { "#1A73E8" } else { "#5F6368" })
+            .set("loc_notice", s.loc_notice.clone())
+            .set("has_loc_notice", flag(!s.loc_notice.is_empty()))
             // Navigation.
             .set("nav_distance", s.nav_distance.clone())
             .set("nav_instruction", s.nav_instruction.clone())
@@ -371,6 +391,23 @@ fn publish() {
             .set("track_duration", track_duration)
     });
     set_data(scope);
+}
+
+/// The two ends of the trip as the directions card writes them, `(origin, destination)`: the user's position when it is
+/// known, the map centre otherwise; the swap button turns the trip round.
+fn endpoint_labels(s: &State) -> (String, String) {
+    let here = if s.me.is_some() { "Ma position" } else { "Centre de la carte" };
+    let place = s.dir_dest.as_ref().map(|p| p.name.clone()).unwrap_or_default();
+    if s.dir_reversed {
+        (place, here.to_string())
+    } else {
+        (here.to_string(), place)
+    }
+}
+
+/// Where a trip starts (or ends, once swapped): the user's position when it is known, else the map centre.
+fn here_or_centre(s: &State) -> (f64, f64) {
+    s.me.map_or(s.center, |p| (p.longitude, p.latitude))
 }
 
 /// The index into [`VIEWS`] the current screen maps to (the shell renders this).
@@ -417,7 +454,8 @@ fn on_event(ev: &TapEvent) {
         "mode_cycling" => set_mode(MODE_CYCLING),
         "mode_foot" => set_mode(MODE_FOOT),
         "select_route" => select_route(ev.item),
-        "start_nav" => start_nav(),
+        "locate" => locate::locate_tap(),
+        "start_nav" => nav::start(),
         "stop_nav" => stop_nav(),
         "save_place" => do_save_place(),
         "share_place" => share::share_place(),
@@ -438,6 +476,8 @@ fn on_event(ev: &TapEvent) {
 
 /// Back to the home map: drop the selected place, the route and the navigation, and clear the map overlay.
 fn go_home() {
+    nav::stop();
+    locate::resume_browsing();
     STATE.with(|s| {
         let mut s = s.borrow_mut();
         s.screen = Screen::Home;
@@ -450,6 +490,7 @@ fn go_home() {
         s.dir_status.clear();
         s.nav_active = false;
         s.nav_gen = s.nav_gen.wrapping_add(1);
+        s.loc_notice.clear();
         s.track = None;
         s.explore_center = None;
         // Anything still in flight (a search, a reverse lookup, a track) is now stale.
@@ -751,12 +792,29 @@ fn start_directions() {
         s.dir_mode = MODE_DRIVING;
         s.routes.clear();
         s.route_sel = 0;
+        s.loc_notice.clear();
         s.screen = Screen::Directions;
     });
-    recompute_route();
+    // The trip starts at the user's position when it is (or can quickly be) known; the route is computed once that is
+    // settled, from the map centre when there is no position.
+    let gen = STATE.with(|s| {
+        let mut s = s.borrow_mut();
+        s.dir_gen = s.dir_gen.wrapping_add(1);
+        if s.me.is_none() {
+            s.dir_status = "Recherche de votre position…".into();
+        }
+        s.dir_gen
+    });
+    publish();
+    locate::with_position(move |_| {
+        // Still the same trip on screen?
+        if screen() == Screen::Directions && STATE.with(|s| s.borrow().dir_gen) == gen {
+            recompute_route();
+        }
+    });
 }
 
-/// The swap button: run the trip the other way round (from the place to the map centre) and recompute.
+/// The swap button: run the trip the other way round (from the place to the start point) and recompute.
 fn swap_endpoints() {
     STATE.with(|s| {
         let mut s = s.borrow_mut();
@@ -775,7 +833,7 @@ fn set_mode(mode: &'static str) {
 fn recompute_route() {
     let (dest, mode, origin, reversed) = STATE.with(|s| {
         let s = s.borrow();
-        (s.dir_dest.clone(), s.dir_mode, s.center, s.dir_reversed)
+        (s.dir_dest.clone(), s.dir_mode, here_or_centre(&s), s.dir_reversed)
     });
     let (Some(dest), Some(api)) = (dest, api()) else { return };
     let gen = STATE.with(|s| {
@@ -852,7 +910,7 @@ fn draw_selected_route() {
     }
 }
 
-// ── Navigation (simulated, no GPS) ───────────────────────────────────────────────────────────────────────────────
+// ── Navigation (real guidance in `nav`; the simulation below is its fallback) ───────────────────────────────────
 
 /// One navigation frame: the instruction banner and the remaining line, and where to centre the map.
 #[derive(Clone, Debug, PartialEq)]
@@ -886,37 +944,6 @@ fn build_nav_ticks(route: &RouteOption) -> Vec<NavTick> {
     ticks
 }
 
-/// Start the (simulated) turn-by-turn navigation on the selected route: show the first instruction now and advance
-/// one step at a time on a timer, posting each frame back to the UI thread.
-fn start_nav() {
-    let route = STATE.with(|s| {
-        let s = s.borrow();
-        s.routes.get(s.route_sel).cloned()
-    });
-    let Some(route) = route else { return };
-    if route.steps.is_empty() {
-        return;
-    }
-    let gen = STATE.with(|s| {
-        let mut s = s.borrow_mut();
-        s.nav_active = true;
-        s.nav_gen = s.nav_gen.wrapping_add(1);
-        s.screen = Screen::Navigation;
-        s.nav_gen
-    });
-    let ticks = build_nav_ticks(&route);
-    if let Some(first) = ticks.first().cloned() {
-        nav_tick(gen, first);
-    }
-    let rest: Vec<NavTick> = ticks.into_iter().skip(1).collect();
-    std::thread::spawn(move || {
-        for t in rest {
-            std::thread::sleep(Duration::from_millis(1500));
-            post_ui(move || nav_tick(gen, t));
-        }
-    });
-}
-
 fn nav_tick(gen: u64, tick: NavTick) {
     let live = STATE.with(|s| {
         let s = s.borrow();
@@ -938,15 +965,19 @@ fn nav_tick(gen: u64, tick: NavTick) {
     publish();
 }
 
-/// Quit navigation: cancel the timer (by bumping the generation) and return to the directions screen.
+/// Quit navigation: stop the guidance watch and the simulation timer (by bumping the generation), resume the passive
+/// position watch and return to the directions screen.
 fn stop_nav() {
+    nav::stop();
     STATE.with(|s| {
         let mut s = s.borrow_mut();
         s.nav_active = false;
         s.nav_gen = s.nav_gen.wrapping_add(1);
+        s.loc_notice.clear();
         s.screen = Screen::Directions;
     });
     draw_selected_route();
+    locate::resume_browsing();
     publish();
 }
 
@@ -1063,6 +1094,8 @@ fn category_label(category: Option<&str>) -> String {
 
 /// Show the shared sign-in screens; the session comes back to [`signed_in`].
 fn begin_sign_in() {
+    nav::stop();
+    locate::forget();
     STATE.with(|s| {
         let mut s = s.borrow_mut();
         s.session = None;

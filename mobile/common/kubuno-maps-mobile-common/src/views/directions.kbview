@@ -45,6 +45,7 @@
     </Stack>
 
     <Label Text="{Bind dir_status}" Role="Meta" ForeColor="#5F6368"/>
+    <Label Visible="{Bind has_loc_notice}" Text="{Bind loc_notice}" Role="Caption" ForeColor="#B06000" Overflow="Wrap"/>
 
     <!-- Route alternatives (one card per computed route; tap to pick). -->
     <Repeater Items="routes" Gap="8">

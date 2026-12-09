@@ -9,6 +9,9 @@ number at release time, and CI publishes that section as the GitHub Release note
 
 ## [Unreleased]
 
+### Changed
+- Mobile app: the shared mobile crates move from `mobile-v0.1.3-alpha` to `mobile-v0.1.4-alpha` (adds the platform geolocation service).
+
 ### Fixed
 - Mobile app: the white arrow in the blue circle of a route alternative (and on the « Démarrer » and « Itinéraire » buttons) now shows; it used the renderer's `Navigation` outline, which draws nothing, so the screens use the `Route` and `CornerUpRight` icons instead.
 - Mobile app: the underline bar under the active « Lieux » / « Traces » tab of the library now shows; the tab centred its children, which gave the bar no width.
@@ -16,6 +19,7 @@ number at release time, and CI publishes that section as the GitHub Release note
 - Mobile app: the Android build now passes `cargo clippy -D warnings` (a false-positive thread-local lint on the Android target is silenced), and the lock file follows the shared mobile crates.
 
 ### Added
+- **Mobile app: your position and real navigation.** A "Ma position" button on the map asks for the location permission on the first tap, then shows a blue dot with its accuracy circle and centres the map on it. Directions start from "Ma position" when it is known (otherwise from the map centre, as before) and the swap button ends the trip there. The explore chips search around you. « Démarrer » now follows your real position: it shows the next manoeuvre and its distance, the time and distance left, announces the arrival and, when you leave the route, computes a new one from where you are. A refused permission, a location service switched off or a missing fix show a clear message; without a position source the navigation falls back to the previous simulation, and says so. Android declares the fine and coarse location permissions; iOS needs `NSLocationWhenInUseUsageDescription` (documented in `mobile/README.md`).
 - **Mobile app: a live map.** The map is no longer a static snapshot of Paris: it draws the OpenFreeMap vector tiles, styled with the shared engine (`kubuno-maps-core`, the Kubuno theme) and rasterised with tiny-skia at the device's pixel size, with place names placed without overlaps and the data credit always visible. Drag to pan, pinch to zoom (zoom 2 to 17; tiles over-zoom beyond 14). Tiles are fetched in the background, kept in memory (rasterised cells and decoded tiles, both bounded) and in the app's cache directory (bounded, oldest pruned), so visited areas open offline; while a tile is missing the map shows the coarser or finer cells it has. The route, the selected place's pin, the GPX track (now violet, with start and end markers) and the account's saved places are drawn over it; a place, a route or a track brings the camera to it (zoomed in, or framed). The layers panel's « Plan » is the live map; « Satellite » and « Relief » are shown as unavailable, as the Maps server does not provide them to the app.
 - **Mobile app: the rest of the Android app's features.** Explore chips (restaurants, cafes, fuel, pharmacies and more) list the
   places of a category nearest first around the map centre; the search screen shows your recent searches (with a button to

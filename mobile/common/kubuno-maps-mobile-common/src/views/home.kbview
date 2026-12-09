@@ -67,8 +67,18 @@
     <Stack x:Name="layers_btn" OnClick="open_layers" CrossAlign="Center" Justify="Center" BackColor="#FFFFFF" CornerRadius="12" Elevation="Md" Width="44" Height="44">
       <Icon Name="Layers" Size="22" ForeColor="#1A73E8"/>
     </Stack>
-    <Stack CrossAlign="Center" Justify="Center" BackColor="#FFFFFF" CornerRadius="9999" Elevation="Md" Width="48" Height="48">
-      <Icon Name="LocateFixed" Size="22" ForeColor="#1A73E8"/>
+    <Stack x:Name="locate_btn" OnClick="locate" Visible="{Bind has_locator}" CrossAlign="Center" Justify="Center" BackColor="#FFFFFF" CornerRadius="9999" Elevation="Md" Width="48" Height="48">
+      <Icon Name="LocateFixed" Size="22" ForeColor="{Bind locate_color}"/>
+    </Stack>
+  </Stack>
+
+  <!-- What went wrong with the location (permission refused, service off, no fix): above the band, over the map -->
+  <!-- (The condition sits on an inner element: a docked edge that is not visible would fail the whole layout.) -->
+  <Stack Dock="Bottom">
+    <Stack Visible="{Bind has_loc_notice}" Padding="16, 0, 16, 8">
+      <Stack BackColor="#FFFFFF" CornerRadius="12" Elevation="Md" Padding="14, 10, 14, 10">
+        <Label Text="{Bind loc_notice}" Role="Caption" ForeColor="#202124" Overflow="Wrap"/>
+      </Stack>
     </Stack>
   </Stack>
 
