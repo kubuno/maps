@@ -43,9 +43,11 @@ A module for [Kubuno](https://github.com/kubuno/core), the self-hosted, libre (A
 
 Maps is a **separate process** (a standalone Rust binary listening on port **3115**) that registers with the [core](https://github.com/kubuno/core) at startup. The core proxies its routes (`/api/v1/maps/*`), distributes platform events to it and manages its lifecycle; it also serves the module's runtime-loaded React frontend bundle through the host import map.
 
-- **Server** - `server/`: Axum + SQLx (PostgreSQL, dedicated schema `maps`); migrations in `server/migrations/`.
+- **Server** - `server/`: Axum + SQLx through the shared `kubuno-db` layer - PostgreSQL (dedicated schema `maps`), MySQL/MariaDB or SQLite; migrations per engine in `server/migrations/`.
 - **Web** - `web/`: a React bundle built to `entry.js`, consuming `@kubuno/sdk`, `@kubuno/ui` (`@ui`) and `@kubuno/drive` from npm - resolved by the host at runtime via the import map, never re-bundled.
-- **Mobile** - `mobile/`: the mobile apps (see `mobile/README.md`).
+- **Shared engine** - `common/core` (`kubuno-maps-core`): the sans-IO map engine (Web Mercator tile maths, geodesic geometry, basemap and overlay catalogue, theme palette, formatters) shared by the desktop and mobile apps.
+- **Desktop** - `desktop/`: the native desktop app (see [Desktop app](#desktop-app)).
+- **Mobile** - `mobile/`: the Rust Android and iOS app (see `mobile/README.md` for what is ported).
 
 ## 📥 Install
 
@@ -60,7 +62,7 @@ sudo systemctl restart kubuno            # the core loads the module on (re)star
 
 ## 🛠️ Build & development
 
-**Requirements:** Rust ≥ 1.82, Node.js ≥ 24, PostgreSQL 16.
+**Requirements:** Rust ≥ 1.82, Node.js ≥ 24, and a database: PostgreSQL 16, MySQL/MariaDB or SQLite.
 
 ```bash
 cd server && cargo build --release         # → server/target/release/kubuno-maps
@@ -68,6 +70,18 @@ cd web && npm ci && npm run build          # → web/dist/{entry.js, entry.css}
 bash build_kbpkg.sh                         # → dist/maps-<version>-<os>-<arch>.kbpkg
 bash build_kbpkg.sh --install              # build, install into the module store and restart
 ```
+
+### Desktop app
+
+The native client lives in `desktop/`, one Cargo workspace for every operating system, independent of the server's: `desktop/common` is the portable app, `desktop/windows` the Win32 window and the `kubuno-maps.exe` entry point (live themed map, basemaps, search, saved places), and `desktop/linux` and `desktop/macos` are thin entry points running the portable app with no OS-specific override yet. It is built on the Kubuno desktop framework (the `desktop/` folder of [`kubuno/core`](https://github.com/kubuno/core), by git tag, linked statically), with the portable raster renderer by default (`KUBUNO_RENDERER=d2d` selects Direct2D). The conversion plan is in [`DESKTOP-CONVERSION.md`](DESKTOP-CONVERSION.md).
+
+```powershell
+cd desktop; cargo build --release -p kubuno-maps-desktop   # → targeteleasekubuno-maps.exe
+```
+
+### Visual Studio
+
+`Kubuno.Maps.slnx` opens the whole repository in Visual Studio Community: the shared engine, the server (`.rsproj`, built through the Kubuno Rust SDK), the web bundle (`.esproj`), and the desktop and mobile projects. The Kubuno Visual Studio extension lives in the `vskubuno` repository.
 
 ### Cosmos assets
 
@@ -79,7 +93,7 @@ The planet texture packs for the 3D solar-system view are large binaries and are
 
 ## 📦 Tech stack
 
-Rust 2021 · Axum · Tokio · SQLx (PostgreSQL 16) - React 19 · TypeScript · Vite · Tailwind CSS v4 · Zustand · React Query · MapLibre GL · Three.js.
+Rust 2021 · Axum · Tokio · SQLx via `kubuno-db` (PostgreSQL 16, MySQL/MariaDB or SQLite) - React 19 · TypeScript · Vite · Tailwind CSS v4 · Zustand · React Query · MapLibre GL · Three.js.
 
 ## 🤝 Contributing
 
