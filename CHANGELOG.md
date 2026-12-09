@@ -10,7 +10,7 @@ number at release time, and CI publishes that section as the GitHub Release note
 ## [Unreleased]
 
 ### Changed
-- Mobile app: the shared mobile crates move from `mobile-v0.1.3-alpha` to `mobile-v0.1.4-alpha` (adds the platform geolocation service).
+- Mobile app built on the Kubuno mobile crates 0.1.5-alpha. Navigation and Inbox icons are drawn again.
 
 ### Fixed
 - Mobile app: the manoeuvre icon of the navigation banner now follows the upcoming manoeuvre (left, right, straight, U-turn, roundabout, arrival) instead of always showing a right-turn arrow, even when the instruction said to turn left.
