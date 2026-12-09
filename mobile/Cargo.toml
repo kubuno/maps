@@ -39,6 +39,8 @@ kubuno-mobile-render        = { git = "https://github.com/kubuno/core", tag = "m
 # The account / network base and the shared sign-in screens (core/mobile/common).
 kubuno-mobile-account       = { git = "https://github.com/kubuno/core", tag = "mobile-v0.1.3-alpha" }
 kubuno-mobile-signin        = { git = "https://github.com/kubuno/core", tag = "mobile-v0.1.3-alpha" }
+# The platform services (storage, clipboard, picker, share), installed by the shells.
+kubuno-mobile-platform      = { git = "https://github.com/kubuno/core", tag = "mobile-v0.1.3-alpha" }
 kubuno-mobile-shell-android = { git = "https://github.com/kubuno/core", tag = "mobile-v0.1.3-alpha", default-features = false }
 kubuno-mobile-shell-ios     = { git = "https://github.com/kubuno/core", tag = "mobile-v0.1.3-alpha", default-features = false }
 

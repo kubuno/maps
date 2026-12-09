@@ -218,6 +218,33 @@ pub fn clear() {
     });
 }
 
+/// What the map last painted: the viewport and the surface size (physical px). The app reads it to turn a touch into a
+/// point of the map (the long press) and to know where the map is centred (what the explore chips search around).
+#[derive(Clone, Copy)]
+struct Painted {
+    viewport: Viewport,
+    w: f32,
+    h: f32,
+}
+
+thread_local! {
+    static PAINTED: Cell<Option<Painted>> = const { Cell::new(None) };
+}
+
+/// Where the map is centred, `(lon, lat)`; `None` before the first paint.
+pub fn center() -> Option<(f64, f64)> {
+    PAINTED.with(|p| p.get()).map(|p| (kubuno_maps_core::tiles::mercator_lng(p.viewport.cx), kubuno_maps_core::tiles::mercator_lat(p.viewport.cy)))
+}
+
+/// The point of the map under a touch at `(x, y)` (physical px, the surface's frame), `(lon, lat)`; `None` before the
+/// first paint.
+pub fn geo_at(x: f32, y: f32) -> Option<(f64, f64)> {
+    let p = PAINTED.with(|p| p.get())?;
+    let mx = p.viewport.cx + (x as f64 - p.w as f64 / 2.0) / p.viewport.world_px;
+    let my = p.viewport.cy + (y as f64 - p.h as f64 / 2.0) / p.viewport.world_px;
+    Some((kubuno_maps_core::tiles::mercator_lng(mx), kubuno_maps_core::tiles::mercator_lat(my)))
+}
+
 /// How to draw one level into the surface.
 #[derive(Debug)]
 struct Placement {
@@ -306,6 +333,7 @@ impl HostControl for MapView {
         let d = canvas.dpr();
         canvas.fill_rect(0.0, 0.0, sw, sh, 0.0, LAND);
         let v = self.viewport.get();
+        PAINTED.with(|p| p.set(Some(Painted { viewport: v, w: sw, h: sh })));
         let p = v.placement(sw, sh);
         if let Some(img) = self.level_pixmap(p.level) {
             canvas.draw_image(&img, p.sx, p.sy, p.scale);

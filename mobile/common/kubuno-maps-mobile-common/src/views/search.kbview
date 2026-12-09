@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  Maps · Search - the full-screen search overlay (SearchOverlay.kt): back + field, recent searches (clock) and
-  place results (map pin). Light theme, logical px. Screen root is a Panel.
+  Maps · Search - the full-screen search overlay (SearchOverlay.kt): back + field, then, while nothing is listed, the
+  recent searches (clock) and the explore chips (restaurants, cafés...); results (map pin) once a search or a chip ran.
+  Light theme, logical px. Screen root is a Panel.
 -->
 <Panel xmlns="https://kubuno.com/views" xmlns:x="https://kubuno.com/views/x"
        Layout="Dock" BackColor="#FFFFFF">
@@ -14,11 +15,85 @@
     <Separator/>
   </Stack>
 
-  <!-- Status line (e.g. "Recherche en cours…" while loading) then one row per `results` item of the app's data
-       context, each tappable (OnClick → pick_result). The list fills in when the async search returns. -->
   <ScrollArea Dock="Fill">
     <Stack>
       <Label Text="{Bind status}" Role="Meta" ForeColor="#5F6368" Padding="20, 14, 20, 6"/>
+
+      <!-- Explore chips: shown while no result is listed. Each asks the server for that category around the map. -->
+      <Stack Visible="{Bind show_suggestions}" Padding="16, 4, 16, 8" Gap="8">
+        <Stack Direction="LeftToRight" Gap="8">
+          <Stack x:Name="cat_restaurant" OnClick="cat_restaurant" Direction="LeftToRight" CrossAlign="Center" Gap="6" BackColor="#F1F3F4" CornerRadius="9999" Padding="12, 8, 12, 8">
+            <Icon Name="Utensils" Size="16" ForeColor="#1A73E8"/>
+            <Label Text="Restaurants" Role="Caption" ForeColor="#202124"/>
+          </Stack>
+          <Stack x:Name="cat_cafe" OnClick="cat_cafe" Direction="LeftToRight" CrossAlign="Center" Gap="6" BackColor="#F1F3F4" CornerRadius="9999" Padding="12, 8, 12, 8">
+            <Icon Name="Coffee" Size="16" ForeColor="#1A73E8"/>
+            <Label Text="Cafés" Role="Caption" ForeColor="#202124"/>
+          </Stack>
+          <Stack x:Name="cat_bar" OnClick="cat_bar" Direction="LeftToRight" CrossAlign="Center" Gap="6" BackColor="#F1F3F4" CornerRadius="9999" Padding="12, 8, 12, 8">
+            <Icon Name="MapPin" Size="16" ForeColor="#1A73E8"/>
+            <Label Text="Bars" Role="Caption" ForeColor="#202124"/>
+          </Stack>
+        </Stack>
+        <Stack Direction="LeftToRight" Gap="8">
+          <Stack x:Name="cat_hotel" OnClick="cat_hotel" Direction="LeftToRight" CrossAlign="Center" Gap="6" BackColor="#F1F3F4" CornerRadius="9999" Padding="12, 8, 12, 8">
+            <Icon Name="MapPin" Size="16" ForeColor="#1A73E8"/>
+            <Label Text="Hôtels" Role="Caption" ForeColor="#202124"/>
+          </Stack>
+          <Stack x:Name="cat_supermarket" OnClick="cat_supermarket" Direction="LeftToRight" CrossAlign="Center" Gap="6" BackColor="#F1F3F4" CornerRadius="9999" Padding="12, 8, 12, 8">
+            <Icon Name="MapPin" Size="16" ForeColor="#1A73E8"/>
+            <Label Text="Commerces" Role="Caption" ForeColor="#202124"/>
+          </Stack>
+          <Stack x:Name="cat_pharmacy" OnClick="cat_pharmacy" Direction="LeftToRight" CrossAlign="Center" Gap="6" BackColor="#F1F3F4" CornerRadius="9999" Padding="12, 8, 12, 8">
+            <Icon Name="MapPin" Size="16" ForeColor="#1A73E8"/>
+            <Label Text="Pharmacies" Role="Caption" ForeColor="#202124"/>
+          </Stack>
+        </Stack>
+        <Stack Direction="LeftToRight" Gap="8">
+          <Stack x:Name="cat_fuel" OnClick="cat_fuel" Direction="LeftToRight" CrossAlign="Center" Gap="6" BackColor="#F1F3F4" CornerRadius="9999" Padding="12, 8, 12, 8">
+            <Icon Name="Fuel" Size="16" ForeColor="#1A73E8"/>
+            <Label Text="Carburant" Role="Caption" ForeColor="#202124"/>
+          </Stack>
+          <Stack x:Name="cat_parking" OnClick="cat_parking" Direction="LeftToRight" CrossAlign="Center" Gap="6" BackColor="#F1F3F4" CornerRadius="9999" Padding="12, 8, 12, 8">
+            <Icon Name="MapPin" Size="16" ForeColor="#1A73E8"/>
+            <Label Text="Parkings" Role="Caption" ForeColor="#202124"/>
+          </Stack>
+          <Stack x:Name="cat_museum" OnClick="cat_museum" Direction="LeftToRight" CrossAlign="Center" Gap="6" BackColor="#F1F3F4" CornerRadius="9999" Padding="12, 8, 12, 8">
+            <Icon Name="MapPin" Size="16" ForeColor="#1A73E8"/>
+            <Label Text="Musées" Role="Caption" ForeColor="#202124"/>
+          </Stack>
+        </Stack>
+        <Stack Direction="LeftToRight" Gap="8">
+          <Stack x:Name="cat_hospital" OnClick="cat_hospital" Direction="LeftToRight" CrossAlign="Center" Gap="6" BackColor="#F1F3F4" CornerRadius="9999" Padding="12, 8, 12, 8">
+            <Icon Name="MapPin" Size="16" ForeColor="#1A73E8"/>
+            <Label Text="Santé" Role="Caption" ForeColor="#202124"/>
+          </Stack>
+          <Stack x:Name="cat_atm" OnClick="cat_atm" Direction="LeftToRight" CrossAlign="Center" Gap="6" BackColor="#F1F3F4" CornerRadius="9999" Padding="12, 8, 12, 8">
+            <Icon Name="MapPin" Size="16" ForeColor="#1A73E8"/>
+            <Label Text="Distributeurs" Role="Caption" ForeColor="#202124"/>
+          </Stack>
+          <Stack x:Name="cat_transit" OnClick="cat_transit" Direction="LeftToRight" CrossAlign="Center" Gap="6" BackColor="#F1F3F4" CornerRadius="9999" Padding="12, 8, 12, 8">
+            <Icon Name="MapPin" Size="16" ForeColor="#1A73E8"/>
+            <Label Text="Transports" Role="Caption" ForeColor="#202124"/>
+          </Stack>
+        </Stack>
+      </Stack>
+
+      <!-- Recent searches (the account's history, kept offline): tap to reopen, « Effacer » to forget. -->
+      <Stack Visible="{Bind has_history}" Direction="LeftToRight" CrossAlign="Center" Padding="20, 10, 8, 0">
+        <Label Stack.Fill="true" Text="RECHERCHES RÉCENTES" Role="Meta" FontWeight="SemiBold" ForeColor="#5F6368"/>
+        <Button x:Name="clear_history" Text="Effacer" Variant="Text" Size="Md" OnClick="clear_history"/>
+      </Stack>
+      <Repeater Items="history" Visible="{Bind has_history}">
+        <Stack x:Name="history_row" OnClick="pick_history" Direction="LeftToRight" CrossAlign="Center" Gap="16" Padding="16, 12, 16, 12">
+          <Icon Name="Clock" Size="22" ForeColor="#5F6368"/>
+          <Stack Stack.Fill="true" Gap="1">
+            <Label Text="{Bind history_query}" Role="Body" ForeColor="#202124" Overflow="Ellipsis"/>
+            <Label Text="{Bind history_place}" Role="Meta" ForeColor="#5F6368" Overflow="Ellipsis"/>
+          </Stack>
+        </Stack>
+      </Repeater>
+
       <Repeater Items="results" Padding="0, 4, 0, 24">
         <Stack x:Name="result" OnClick="pick_result" Direction="LeftToRight" CrossAlign="Center" Gap="16" Padding="16, 12, 16, 12">
           <Icon Name="MapPin" Size="22" ForeColor="#1A73E8"/>

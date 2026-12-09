@@ -26,20 +26,20 @@
       <IconButton x:Name="dir_swap" OnClick="swap" Icon="ArrowDownUp" Diameter="40" IconSize="20" IconColor="#FFFFFF"/>
     </Stack>
     <Stack Direction="LeftToRight" Gap="8" Padding="8, 4, 8, 0">
-      <Stack x:Name="mode_driving" OnClick="mode_driving" Stack.Fill="true" CrossAlign="Center" Justify="Center" BackColor="#FFFFFF" CornerRadius="8" Height="40">
-        <Icon Name="Car" Size="20" ForeColor="#1A73E8"/>
+      <Stack x:Name="mode_driving" OnClick="mode_driving" Stack.Fill="true" CrossAlign="Center" Justify="Center" BackColor="{Bind mode_bg_driving}" CornerRadius="8" Height="40">
+        <Icon Name="Car" Size="20" ForeColor="#FFFFFF"/>
       </Stack>
-      <Stack x:Name="mode_cycling" OnClick="mode_cycling" Stack.Fill="true" CrossAlign="Center" Justify="Center" BackColor="#3B8BF0" CornerRadius="8" Height="40">
+      <Stack x:Name="mode_cycling" OnClick="mode_cycling" Stack.Fill="true" CrossAlign="Center" Justify="Center" BackColor="{Bind mode_bg_cycling}" CornerRadius="8" Height="40">
         <Icon Name="Bike" Size="20" ForeColor="#FFFFFF"/>
       </Stack>
-      <Stack x:Name="mode_foot" OnClick="mode_foot" Stack.Fill="true" CrossAlign="Center" Justify="Center" BackColor="#3B8BF0" CornerRadius="8" Height="40">
+      <Stack x:Name="mode_foot" OnClick="mode_foot" Stack.Fill="true" CrossAlign="Center" Justify="Center" BackColor="{Bind mode_bg_foot}" CornerRadius="8" Height="40">
         <Icon Name="Footprints" Size="20" ForeColor="#FFFFFF"/>
       </Stack>
     </Stack>
   </Stack>
 
   <!-- Directions bottom sheet -->
-  <Stack Dock="Bottom" BackColor="#FFFFFF" CornerRadius="20" Elevation="Lg" Padding="16, 8, 16, 12" CrossAlign="Stretch" Gap="8">
+  <Stack Dock="Bottom" BackColor="#FFFFFF" CornerRadius="20" Elevation="Lg" Padding="16, 8, 16, 34" CrossAlign="Stretch" Gap="8">
     <Stack CrossAlign="Center">
       <Stack Width="32" Height="4" BackColor="#DADCE0" CornerRadius="9999"/>
     </Stack>
@@ -48,7 +48,7 @@
 
     <!-- Route alternatives (one card per computed route; tap to pick). -->
     <Repeater Items="routes" Gap="8">
-      <Stack x:Name="route" OnClick="select_route" Direction="LeftToRight" CrossAlign="Center" Gap="14" BackColor="#F8F9FA" BorderBrush="#E8EAED" BorderThickness="1" CornerRadius="8" Padding="14, 10, 14, 10">
+      <Stack x:Name="route" OnClick="select_route" Direction="LeftToRight" CrossAlign="Center" Gap="14" BackColor="{Bind route_bg}" BorderBrush="#E8EAED" BorderThickness="1" CornerRadius="8" Padding="14, 10, 14, 10">
         <Stack CrossAlign="Center" Justify="Center" BackColor="#1A73E8" CornerRadius="9999" Width="44" Height="44">
           <Icon Name="Navigation" Size="22" ForeColor="#FFFFFF"/>
         </Stack>

@@ -14,6 +14,8 @@ kubuno-mobile-render  = { workspace = true }
 # The signed-in session (token owner + API client) and the shared sign-in screens (core, core/mobile/common).
 kubuno-mobile-account = { workspace = true }
 kubuno-mobile-signin  = { workspace = true }
+# The platform services: private storage (the offline cache), clipboard, share sheet, file picker (GPX import).
+kubuno-mobile-platform = { workspace = true }
 log                   = "0.4"
 # The module's shared engine (../../../common/core): the Web Mercator projection the map draws with, and the
 # shared distance / duration formatters and geodesic maths the view-model reuses.
@@ -26,3 +28,12 @@ serde_json           = "1"
 [dev-dependencies]
 # The examples write the rendered screens as PNG files (same tiny-skia as the renderer, plus its PNG encoder).
 tiny-skia = { workspace = true, features = ["png-format"] }
+
+[features]
+# Sample data for the screenshot example (`examples/render_scenes.rs`): puts the app in a given screen with made-up places,
+# routes and a track, without a server. Off by default; never part of the app.
+preview = []
+
+[[example]]
+name              = "render_scenes"
+required-features = ["preview"]

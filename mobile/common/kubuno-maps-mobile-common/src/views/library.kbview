@@ -23,29 +23,56 @@
     </Stack>
     <Separator/>
 
+    <!-- The tabs: saved places and GPX tracks. -->
     <Stack Direction="LeftToRight">
-      <Stack Stack.Fill="true" CrossAlign="Center" Gap="6" Padding="0, 8, 0, 0">
-        <Label Text="Lieux" Role="Body" FontWeight="SemiBold" ForeColor="#1A73E8"/>
-        <Stack Height="3" BackColor="#1A73E8"/>
+      <Stack x:Name="tab_places" OnClick="tab_places" Stack.Fill="true" CrossAlign="Center" Gap="6" Padding="0, 8, 0, 0">
+        <Label Text="Lieux" Role="Body" FontWeight="SemiBold" ForeColor="{Bind tab_places_color}"/>
+        <Stack Height="3" BackColor="{Bind tab_places_bar}"/>
       </Stack>
-      <Stack Stack.Fill="true" CrossAlign="Center" Gap="6" Padding="0, 8, 0, 0">
-        <Label Text="Traces" Role="Body" ForeColor="#5F6368"/>
-        <Stack Height="3" BackColor="#FFFFFF"/>
+      <Stack x:Name="tab_tracks" OnClick="tab_tracks" Stack.Fill="true" CrossAlign="Center" Gap="6" Padding="0, 8, 0, 0">
+        <Label Text="Traces" Role="Body" FontWeight="SemiBold" ForeColor="{Bind tab_tracks_color}"/>
+        <Stack Height="3" BackColor="{Bind tab_tracks_bar}"/>
       </Stack>
     </Stack>
     <Separator/>
 
-    <!-- Status line (e.g. loading / empty), then one row per saved place of the account; tap to open it. -->
-    <Label Text="{Bind library_status}" Role="Meta" ForeColor="#5F6368" Padding="20, 8, 20, 0"/>
-    <Repeater Items="saved">
-      <Stack x:Name="saved_place" OnClick="pick_saved" Direction="LeftToRight" CrossAlign="Center" Gap="16" Padding="20, 12, 12, 12">
-        <Icon Name="Bookmark" Size="22" ForeColor="#1A73E8"/>
-        <Stack Stack.Fill="true" Gap="1">
-          <Label Text="{Bind name}" Role="Body" ForeColor="#202124" Overflow="Ellipsis"/>
-          <Label Text="{Bind detail}" Role="Meta" ForeColor="#5F6368" Overflow="Ellipsis"/>
+    <!-- Lieux: a status line (loading / empty / offline), then one row per saved place; tap to open, trash to remove. -->
+    <Stack Visible="{Bind show_places}" CrossAlign="Stretch">
+      <Label Text="{Bind library_status}" Role="Meta" ForeColor="#5F6368" Padding="20, 8, 20, 0"/>
+      <Repeater Items="saved">
+        <Stack Direction="LeftToRight" CrossAlign="Center" Gap="4" Padding="20, 4, 4, 4">
+          <Stack x:Name="saved_place" OnClick="pick_saved" Stack.Fill="true" Direction="LeftToRight" CrossAlign="Center" Gap="16" Padding="0, 8, 0, 8">
+            <Icon Name="Bookmark" Size="22" ForeColor="#1A73E8"/>
+            <Stack Stack.Fill="true" Gap="1">
+              <Label Text="{Bind name}" Role="Body" ForeColor="#202124" Overflow="Ellipsis"/>
+              <Label Text="{Bind detail}" Role="Meta" ForeColor="#5F6368" Overflow="Ellipsis"/>
+            </Stack>
+          </Stack>
+          <IconButton x:Name="saved_delete" OnClick="delete_saved" Icon="Trash2" Diameter="40" IconSize="20" IconColor="#5F6368"/>
         </Stack>
+      </Repeater>
+    </Stack>
+
+    <!-- Traces: import a .gpx, then one row per track (tap to draw it on the map, trash to delete). -->
+    <Stack Visible="{Bind show_tracks}" CrossAlign="Stretch">
+      <Stack x:Name="gpx_import" OnClick="import_gpx" Direction="LeftToRight" CrossAlign="Center" Justify="Center" Gap="8" BackColor="#F1F3F4" CornerRadius="8" Margin="20, 10, 20, 4" Height="44">
+        <Icon Name="Upload" Size="18" ForeColor="#1A73E8"/>
+        <Label Text="Importer un GPX" Role="Body" FontWeight="SemiBold" ForeColor="#1A73E8"/>
       </Stack>
-    </Repeater>
+      <Label Text="{Bind traces_status}" Role="Meta" ForeColor="#5F6368" Padding="20, 8, 20, 0"/>
+      <Repeater Items="traces">
+        <Stack Direction="LeftToRight" CrossAlign="Center" Gap="4" Padding="20, 4, 4, 4">
+          <Stack x:Name="trace_row" OnClick="pick_trace" Stack.Fill="true" Direction="LeftToRight" CrossAlign="Center" Gap="16" Padding="0, 8, 0, 8">
+            <Icon Name="Route" Size="22" ForeColor="#7B61FF"/>
+            <Stack Stack.Fill="true" Gap="1">
+              <Label Text="{Bind trace_name}" Role="Body" ForeColor="#202124" Overflow="Ellipsis"/>
+              <Label Text="{Bind trace_detail}" Role="Meta" ForeColor="#5F6368" Overflow="Ellipsis"/>
+            </Stack>
+          </Stack>
+          <IconButton x:Name="trace_delete" OnClick="delete_trace" Icon="Trash2" Diameter="40" IconSize="20" IconColor="#5F6368"/>
+        </Stack>
+      </Repeater>
+    </Stack>
   </Stack>
 
   <Stack Dock="Fill" BackColor="#5F6368"/>

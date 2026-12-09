@@ -13,19 +13,32 @@
 // Clippy on the Android target wrongly reports the (already `const`) thread-local initializers as non-const.
 #![allow(clippy::missing_const_for_thread_local)]
 
+mod cache;
 mod controls;
+mod explore;
 mod net;
+#[cfg(feature = "preview")]
+pub mod preview;
+mod share;
+#[cfg(test)]
+#[allow(dead_code)]
+mod testing;
+mod tracks;
 
+pub use controls::elevation::ElevationChart;
 pub use controls::map_view::MapView;
 
 use std::cell::RefCell;
 use std::time::Duration;
 
+use kubuno_maps_core::format::fmt_distance;
 use kubuno_mobile_account::{platform_store, spawn, ApiClient, ApiError, ErrorClass, Session};
+use kubuno_mobile_platform::storage::AppDir;
 use kubuno_mobile_render::{input_focus, post_ui, register_host_control, set_data, App, Scope, TapEvent};
 
-use controls::map_view;
-use net::{Place, RouteOption};
+use controls::{elevation, map_view};
+use net::{HistoryEntry, Place, RouteOption, Trace};
+use tracks::Tab;
 
 /// The home screen: the full-screen map under the search bar and the explore sheet.
 pub const HOME: &str = include_str!("views/home.kbview");
@@ -83,6 +96,7 @@ enum Screen {
     Navigation,
     Layers,
     Library,
+    Track,
 }
 
 /// The app state, on the UI thread (the shell runs `setup`, the events and the rendering on one thread). Every change
@@ -99,13 +113,22 @@ struct State {
     search_status: String,
     results: Vec<Place>,
     search_gen: u64,
+    /// The map centre an explore chip searched around: the result rows then show their distance from it.
+    explore_center: Option<(f64, f64)>,
+    /// Recent searches of the account (shown while the field is empty).
+    history: Vec<HistoryEntry>,
 
-    // The selected place and whether it is saved.
+    // The selected place (a saved one carries its server id) and what the card last said about sharing it.
     selected: Option<Place>,
     place_saved: bool,
+    place_notice: String,
+    /// Bumped by each long press on the map, so a late reverse lookup does not overwrite a newer pin.
+    reverse_gen: u64,
 
     // Directions.
     dir_dest: Option<Place>,
+    /// Whether the trip runs from the place to the map centre instead (the swap button).
+    dir_reversed: bool,
     dir_mode: &'static str,
     routes: Vec<RouteOption>,
     route_sel: usize,
@@ -123,6 +146,12 @@ struct State {
     // Library (saved places).
     saved: Vec<Place>,
     library_status: String,
+    library_tab: Tab,
+    traces: Vec<Trace>,
+    traces_status: String,
+    /// The track opened on the map, and a counter so a late answer for another track is dropped.
+    track: Option<tracks::Opened>,
+    track_gen: u64,
 }
 
 impl State {
@@ -136,9 +165,14 @@ impl State {
             search_status: String::new(),
             results: Vec::new(),
             search_gen: 0,
+            explore_center: None,
+            history: Vec::new(),
             selected: None,
             place_saved: false,
+            place_notice: String::new(),
+            reverse_gen: 0,
             dir_dest: None,
+            dir_reversed: false,
             dir_mode: MODE_DRIVING,
             routes: Vec::new(),
             route_sel: 0,
@@ -152,6 +186,11 @@ impl State {
             nav_remaining: String::new(),
             saved: Vec::new(),
             library_status: String::new(),
+            library_tab: Tab::Places,
+            traces: Vec::new(),
+            traces_status: String::new(),
+            track: None,
+            track_gen: 0,
         }
     }
 }
@@ -179,6 +218,33 @@ fn session_expired(e: &ApiError) -> bool {
     e.class() == ErrorClass::SessionExpired
 }
 
+/// `"1"` when `on`, else empty: what a `Visible="{Bind …}"` flag reads.
+fn flag(on: bool) -> &'static str {
+    if on {
+        "1"
+    } else {
+        ""
+    }
+}
+
+/// The button colour of a travel mode in the directions card: the chosen one is the darker.
+fn mode_color(chosen: &str, mode: &str) -> &'static str {
+    if chosen == mode {
+        "#0B57D0"
+    } else {
+        "#3B8BF0"
+    }
+}
+
+/// The colours of a library tab: the label, and the bar under it.
+fn tab_colors(on: bool) -> (&'static str, &'static str) {
+    if on {
+        ("#1A73E8", "#1A73E8")
+    } else {
+        ("#5F6368", "#FFFFFF")
+    }
+}
+
 /// Publish the app state to the views (`{Bind …}` / `Repeater`). While signing in, the shared sign-in publishes its
 /// own data instead.
 fn publish() {
@@ -189,29 +255,72 @@ fn publish() {
         let s = s.borrow();
         let sel = s.selected.as_ref();
         let steps = s.routes.get(s.route_sel).map(|r| r.steps.as_slice()).unwrap_or(&[]);
+        let (origin, dest) = if s.dir_reversed {
+            (s.dir_dest.as_ref().map(|p| p.name.clone()).unwrap_or_default(), "Centre de la carte".to_string())
+        } else {
+            ("Centre de la carte".to_string(), s.dir_dest.as_ref().map(|p| p.name.clone()).unwrap_or_default())
+        };
+        let (places_color, places_bar) = tab_colors(s.library_tab == Tab::Places);
+        let (tracks_color, tracks_bar) = tab_colors(s.library_tab == Tab::Tracks);
+        let (track_distance, track_gain, track_duration) =
+            s.track.as_ref().map(|t| tracks::stats(&t.track)).unwrap_or_default();
         Scope::new()
             .set("account_label", s.account_label.clone())
             .set("account_server", s.account_server.clone())
-            // Search.
+            // Search: the status line, the results (an explore result shows its distance from the centre), the recent
+            // searches and the category chips (shown while nothing is listed).
             .set("status", s.search_status.clone())
             .list(
                 "results",
-                s.results.iter().map(|p| Scope::new().set("name", p.name.clone()).set("detail", p.detail.clone())).collect(),
+                s.results
+                    .iter()
+                    .map(|p| {
+                        let detail = match s.explore_center {
+                            Some(c) => fmt_distance(kubuno_maps_core::geo::haversine([c.0, c.1], [p.lng, p.lat])),
+                            None => p.detail.clone(),
+                        };
+                        Scope::new().set("name", p.name.clone()).set("detail", detail)
+                    })
+                    .collect(),
+            )
+            .set("show_suggestions", flag(s.results.is_empty()))
+            .set("has_history", flag(s.results.is_empty() && !s.history.is_empty()))
+            .list(
+                "history",
+                s.history
+                    .iter()
+                    .map(|h| {
+                        let detail = h.place.as_ref().map(|p| p.name.clone()).unwrap_or_default();
+                        Scope::new().set("history_query", h.query.clone()).set("history_place", detail)
+                    })
+                    .collect(),
             )
             // Selected place.
             .set("place_name", sel.map(|p| p.name.clone()).unwrap_or_default())
             .set("place_category", category_label(sel.and_then(|p| p.category.as_deref())))
             .set("place_address", sel.map(|p| p.detail.clone()).unwrap_or_default())
+            .set("place_coordinates", sel.map(share::coordinates_text).unwrap_or_default())
             .set("save_label", if s.place_saved { "Enregistré" } else { "Enregistrer" })
+            .set("place_notice", s.place_notice.clone())
+            .set("has_place_notice", flag(!s.place_notice.is_empty()))
             // Directions.
-            .set("dir_origin", "Ma position")
-            .set("dir_dest", s.dir_dest.as_ref().map(|p| p.name.clone()).unwrap_or_default())
+            .set("dir_origin", origin)
+            .set("dir_dest", dest)
             .set("dir_status", s.dir_status.clone())
+            .set("mode_bg_driving", mode_color(s.dir_mode, MODE_DRIVING))
+            .set("mode_bg_cycling", mode_color(s.dir_mode, MODE_CYCLING))
+            .set("mode_bg_foot", mode_color(s.dir_mode, MODE_FOOT))
             .list(
                 "routes",
                 s.routes
                     .iter()
-                    .map(|r| Scope::new().set("route_duration", r.duration_text()).set("route_distance", r.distance_text()))
+                    .enumerate()
+                    .map(|(i, r)| {
+                        Scope::new()
+                            .set("route_duration", r.duration_text())
+                            .set("route_distance", r.distance_text())
+                            .set("route_bg", if i == s.route_sel { "#D3E3FD" } else { "#F1F3F4" })
+                    })
                     .collect(),
             )
             .list(
@@ -221,7 +330,7 @@ fn publish() {
                     .map(|st| {
                         Scope::new()
                             .set("step_instruction", st.instruction.clone())
-                            .set("step_distance", kubuno_maps_core::format::fmt_distance(st.distance_m))
+                            .set("step_distance", fmt_distance(st.distance_m))
                     })
                     .collect(),
             )
@@ -230,12 +339,31 @@ fn publish() {
             .set("nav_instruction", s.nav_instruction.clone())
             .set("nav_eta", s.nav_eta.clone())
             .set("nav_remaining", s.nav_remaining.clone())
-            // Library.
+            // Library: the two tabs, the saved places and the tracks.
             .set("library_status", s.library_status.clone())
+            .set("show_places", flag(s.library_tab == Tab::Places))
+            .set("show_tracks", flag(s.library_tab == Tab::Tracks))
+            .set("tab_places_color", places_color)
+            .set("tab_places_bar", places_bar)
+            .set("tab_tracks_color", tracks_color)
+            .set("tab_tracks_bar", tracks_bar)
+            .set("traces_status", s.traces_status.clone())
             .list(
                 "saved",
                 s.saved.iter().map(|p| Scope::new().set("name", p.name.clone()).set("detail", p.detail.clone())).collect(),
             )
+            .list(
+                "traces",
+                s.traces
+                    .iter()
+                    .map(|t| Scope::new().set("trace_name", t.name.clone()).set("trace_detail", tracks::summary(t)))
+                    .collect(),
+            )
+            // The opened track's card.
+            .set("track_name", s.track.as_ref().map(|t| t.trace.name.clone()).unwrap_or_default())
+            .set("track_distance", track_distance)
+            .set("track_gain", track_gain)
+            .set("track_duration", track_duration)
     });
     set_data(scope);
 }
@@ -251,6 +379,7 @@ fn view_index() -> usize {
         Screen::Navigation => 4,
         Screen::Place => 5,
         Screen::Search => 6,
+        Screen::Track => 7,
     }
 }
 
@@ -262,14 +391,21 @@ fn on_event(ev: &TapEvent) {
         kubuno_mobile_signin::handle(ev);
         return;
     }
+    if let Some((id, label)) = explore::category_of_handler(&ev.handler) {
+        return explore::explore(id, label);
+    }
     match ev.handler.as_str() {
         "open_search" => open_search(),
         "run_search" => start_search(ev.text.as_deref().unwrap_or_default()),
         "pick_result" => pick_result(ev.item),
+        "pick_history" => pick_history(ev.item),
+        "clear_history" => clear_history(),
         "open_library" => open_library(),
         "open_layers" => set_screen(Screen::Layers),
         "close" => go_home(),
+        "hold_map" => hold_map(ev.x, ev.y),
         "start_directions" => start_directions(),
+        "swap" => swap_endpoints(),
         "mode_driving" => set_mode(MODE_DRIVING),
         "mode_cycling" => set_mode(MODE_CYCLING),
         "mode_foot" => set_mode(MODE_FOOT),
@@ -277,7 +413,17 @@ fn on_event(ev: &TapEvent) {
         "start_nav" => start_nav(),
         "stop_nav" => stop_nav(),
         "save_place" => do_save_place(),
+        "share_place" => share::share_place(),
+        "copy_place" => share::copy_coordinates(),
         "pick_saved" => pick_saved(ev.item),
+        "delete_saved" => delete_saved(ev.item),
+        "tab_places" => tracks::show_tab(Tab::Places),
+        "tab_tracks" => tracks::show_tab(Tab::Tracks),
+        "open_tracks" => open_tracks(),
+        "pick_trace" => tracks::open(ev.item),
+        "delete_trace" => tracks::delete(ev.item),
+        "import_gpx" => tracks::import(),
+        "close_track" => close_track(),
         "sign_out" => sign_out(),
         _ => {}
     }
@@ -289,14 +435,95 @@ fn go_home() {
         let mut s = s.borrow_mut();
         s.screen = Screen::Home;
         s.selected = None;
+        s.place_notice.clear();
         s.dir_dest = None;
+        s.dir_reversed = false;
         s.routes.clear();
         s.route_sel = 0;
         s.dir_status.clear();
         s.nav_active = false;
         s.nav_gen = s.nav_gen.wrapping_add(1);
+        s.track = None;
+        s.explore_center = None;
+        // Anything still in flight (a search, a reverse lookup, a track) is now stale.
+        s.search_gen = s.search_gen.wrapping_add(1);
+        s.reverse_gen = s.reverse_gen.wrapping_add(1);
+        s.track_gen = s.track_gen.wrapping_add(1);
     });
     map_view::clear();
+    elevation::clear();
+    publish();
+}
+
+/// The home sheet's « Traces GPX »: the library, on its tracks tab.
+fn open_tracks() {
+    STATE.with(|s| s.borrow_mut().library_tab = Tab::Tracks);
+    open_library();
+}
+
+/// The track card's close button: back to the map.
+fn close_track() {
+    go_home();
+}
+
+/// A finger held on the map: drop a pin there and ask the server what is at that point.
+fn hold_map(x: f32, y: f32) {
+    let Some((lng, lat)) = map_view::geo_at(x, y) else { return };
+    let Some(api) = api() else { return };
+    let pending = Place {
+        id: None,
+        name: "Chargement…".into(),
+        detail: String::new(),
+        lat,
+        lng,
+        category: None,
+        osm_type: None,
+        osm_id: None,
+    };
+    select_place(pending, false);
+    let gen = STATE.with(|s| {
+        let mut s = s.borrow_mut();
+        s.reverse_gen = s.reverse_gen.wrapping_add(1);
+        s.reverse_gen
+    });
+    spawn(async move {
+        let result = net::reverse_geocode(&api, lng, lat).await;
+        post_ui(move || finish_reverse(gen, (lng, lat), result));
+    });
+}
+
+fn finish_reverse(gen: u64, at: (f64, f64), result: Result<Option<Place>, ApiError>) {
+    if STATE.with(|s| s.borrow().reverse_gen) != gen {
+        return;
+    }
+    let found = match result {
+        Ok(found) => found,
+        Err(e) if session_expired(&e) => return begin_sign_in(),
+        Err(e) => {
+            log::warn!("KUBUNO: reverse lookup failed: {e}");
+            None
+        }
+    };
+    // The pin stays where the finger was, whatever the lookup found there.
+    let place = match found {
+        Some(p) => Place { lat: at.1, lng: at.0, ..p },
+        None => Place {
+            id: None,
+            name: "Lieu sans nom".into(),
+            detail: String::new(),
+            lat: at.1,
+            lng: at.0,
+            category: None,
+            osm_type: None,
+            osm_id: None,
+        },
+    };
+    STATE.with(|s| {
+        let mut s = s.borrow_mut();
+        if s.screen == Screen::Place {
+            s.selected = Some(place);
+        }
+    });
     publish();
 }
 
@@ -306,12 +533,66 @@ fn go_home() {
 fn open_search() {
     set_screen(Screen::Search);
     input_focus("query");
+    let cached = STATE.with(|s| s.borrow().session.as_ref().map(cache::account_key)).and_then(|a| cache::load_history(&AppDir::cache(), &a));
     STATE.with(|s| {
         let mut s = s.borrow_mut();
         s.search_status = "Saisissez un lieu ou une adresse, puis validez".into();
         s.results.clear();
+        s.explore_center = None;
+        // The searches kept on the phone show at once; the server's list replaces them when it answers.
+        if s.history.is_empty() {
+            if let Some(rows) = cached {
+                s.history = rows;
+            }
+        }
     });
     publish();
+    load_history();
+}
+
+/// Fetch the account's recent searches (`GET /search/history`); an offline phone keeps the ones it has.
+fn load_history() {
+    let Some(api) = api() else { return };
+    spawn(async move {
+        let result = net::search_history(&api).await;
+        post_ui(move || match result {
+            Ok(rows) => {
+                cache::remember_history(account_key(), rows.clone());
+                STATE.with(|s| s.borrow_mut().history = rows);
+                publish();
+            }
+            Err(e) if session_expired(&e) => begin_sign_in(),
+            Err(e) => log::warn!("KUBUNO: history failed: {e}"),
+        });
+    });
+}
+
+/// The cache key of the signed-in account.
+fn account_key() -> Option<String> {
+    STATE.with(|s| s.borrow().session.as_ref().map(cache::account_key))
+}
+
+/// A recent search was tapped: open the place it led to, or run the search again when it kept none.
+fn pick_history(item: Option<usize>) {
+    let entry = STATE.with(|s| item.and_then(|i| s.borrow().history.get(i).cloned()));
+    match entry {
+        Some(HistoryEntry { place: Some(place), .. }) => select_place(place, false),
+        Some(HistoryEntry { query, place: None }) => start_search(&query),
+        None => {}
+    }
+}
+
+/// « Effacer »: forget the recent searches here and on the server.
+fn clear_history() {
+    STATE.with(|s| s.borrow_mut().history.clear());
+    cache::remember_history(account_key(), Vec::new());
+    publish();
+    let Some(api) = api() else { return };
+    spawn(async move {
+        if let Err(e) = net::clear_history(&api).await {
+            log::warn!("KUBUNO: clearing the history failed: {e}");
+        }
+    });
 }
 
 /// Start a geocoding search for `query` (submitted from the field). The loading line shows now; the real
@@ -332,6 +613,7 @@ fn start_search(query: &str) {
         s.search_gen = s.search_gen.wrapping_add(1);
         s.search_status = format!("Recherche de « {query} »…");
         s.results.clear();
+        s.explore_center = None;
         s.search_gen
     });
     publish();
@@ -378,10 +660,17 @@ fn pick_result(item: Option<usize>) {
 /// Show a place's card: drop its pin, centre the map on it, and remember whether it is already saved.
 fn select_place(place: Place, saved: bool) {
     let (lng, lat) = place.lnglat();
+    // Without a location source the trip starts where the map was looking before it flew to the place.
+    if matches!(screen(), Screen::Home | Screen::Search | Screen::Library) {
+        if let Some(c) = map_view::center() {
+            STATE.with(|s| s.borrow_mut().center = c);
+        }
+    }
     STATE.with(|s| {
         let mut s = s.borrow_mut();
         s.selected = Some(place);
         s.place_saved = saved;
+        s.place_notice.clear();
         s.screen = Screen::Place;
     });
     map_view::clear_route();
@@ -390,7 +679,8 @@ fn select_place(place: Place, saved: bool) {
     publish();
 }
 
-/// Save the selected place to the account (`POST /places`); the button then reads « Enregistré ».
+/// The save button of the card: save the selected place to the account (`POST /places`) and read « Enregistré », or,
+/// when it is already saved, remove it again (`DELETE /places/{id}`).
 fn do_save_place() {
     let (place, saved) = STATE.with(|s| {
         let s = s.borrow();
@@ -398,14 +688,39 @@ fn do_save_place() {
     });
     let (Some(place), Some(api)) = (place, api()) else { return };
     if saved {
+        let Some(id) = place.id.clone() else { return };
+        spawn(async move {
+            let result = net::delete_place(&api, &id).await;
+            post_ui(move || {
+                match result {
+                    Ok(()) => STATE.with(|s| {
+                        let mut s = s.borrow_mut();
+                        s.place_saved = false;
+                        s.saved.retain(|p| p.id.as_deref() != Some(id.as_str()));
+                        if let Some(sel) = s.selected.as_mut() {
+                            sel.id = None;
+                        }
+                    }),
+                    Err(e) if session_expired(&e) => return begin_sign_in(),
+                    Err(e) => log::warn!("KUBUNO: remove place failed: {e}"),
+                }
+                publish();
+            });
+        });
         return;
     }
     spawn(async move {
         let result = net::save_place(&api, &place).await;
         post_ui(move || {
             match result {
-                Ok(()) => {
-                    STATE.with(|s| s.borrow_mut().place_saved = true);
+                Ok(id) => {
+                    STATE.with(|s| {
+                        let mut s = s.borrow_mut();
+                        s.place_saved = true;
+                        if let Some(sel) = s.selected.as_mut() {
+                            sel.id = id;
+                        }
+                    });
                     log::info!("KUBUNO: place saved");
                 }
                 Err(e) if session_expired(&e) => return begin_sign_in(),
@@ -425,10 +740,20 @@ fn start_directions() {
     STATE.with(|s| {
         let mut s = s.borrow_mut();
         s.dir_dest = Some(dest);
+        s.dir_reversed = false;
         s.dir_mode = MODE_DRIVING;
         s.routes.clear();
         s.route_sel = 0;
         s.screen = Screen::Directions;
+    });
+    recompute_route();
+}
+
+/// The swap button: run the trip the other way round (from the place to the map centre) and recompute.
+fn swap_endpoints() {
+    STATE.with(|s| {
+        let mut s = s.borrow_mut();
+        s.dir_reversed = !s.dir_reversed;
     });
     recompute_route();
 }
@@ -441,9 +766,9 @@ fn set_mode(mode: &'static str) {
 /// Compute the route for the current destination and mode (`POST /routes`); a straight placeholder line shows while
 /// the real geometry is fetched, then the alternatives and the steps fill in.
 fn recompute_route() {
-    let (dest, mode, origin) = STATE.with(|s| {
+    let (dest, mode, origin, reversed) = STATE.with(|s| {
         let s = s.borrow();
-        (s.dir_dest.clone(), s.dir_mode, s.center)
+        (s.dir_dest.clone(), s.dir_mode, s.center, s.dir_reversed)
     });
     let (Some(dest), Some(api)) = (dest, api()) else { return };
     let gen = STATE.with(|s| {
@@ -456,11 +781,13 @@ fn recompute_route() {
     });
     // A straight hint line between the two points until the real geometry arrives.
     map_view::clear_marker();
-    map_view::set_route(vec![origin, dest.lnglat()]);
+    let hint = if reversed { vec![dest.lnglat(), origin] } else { vec![origin, dest.lnglat()] };
+    map_view::set_route(hint);
     publish();
-    let dest = dest.lnglat();
+    // The swap button runs the trip the other way: from the place to the map centre.
+    let (from, to) = if reversed { (dest.lnglat(), origin) } else { (origin, dest.lnglat()) };
     spawn(async move {
-        let result = net::compute_route(&api, origin, dest, mode).await;
+        let result = net::compute_route(&api, from, to, mode).await;
         post_ui(move || finish_route(gen, result));
     });
 }
@@ -620,18 +947,28 @@ fn stop_nav() {
 
 // ── Library (saved places) ───────────────────────────────────────────────────────────────────────────────────────
 
-/// Open the library sheet and load the account's saved places (`GET /places`).
+/// Open the library sheet: the saved places and tracks kept on the phone show at once, the server's lists replace
+/// them when they arrive (`GET /places`, `GET /gpx`).
 fn open_library() {
     set_screen(Screen::Library);
     let Some(api) = api() else {
         return publish();
     };
+    let account = account_key();
+    let cached = account.as_deref().and_then(|a| cache::load_places(&AppDir::cache(), a));
     STATE.with(|s| {
         let mut s = s.borrow_mut();
-        s.library_status = "Chargement…".into();
-        s.saved.clear();
+        if s.saved.is_empty() {
+            if let Some(rows) = cached {
+                s.saved = rows;
+            }
+        }
+        s.library_status = if s.saved.is_empty() { "Chargement…".into() } else { String::new() };
     });
     publish();
+    if STATE.with(|s| s.borrow().library_tab) == Tab::Tracks {
+        tracks::load_traces();
+    }
     spawn(async move {
         let result = net::saved_places(&api).await;
         post_ui(move || finish_saved(result));
@@ -640,15 +977,25 @@ fn open_library() {
 
 fn finish_saved(result: Result<Vec<Place>, kubuno_mobile_account::ApiError>) {
     match result {
-        Ok(places) => STATE.with(|s| {
-            let mut s = s.borrow_mut();
-            s.library_status = if places.is_empty() { "Aucun lieu enregistré.".into() } else { String::new() };
-            s.saved = places;
-        }),
+        Ok(places) => {
+            cache::remember_places(account_key(), places.clone());
+            STATE.with(|s| {
+                let mut s = s.borrow_mut();
+                s.library_status = if places.is_empty() { "Aucun lieu enregistré.".into() } else { String::new() };
+                s.saved = places;
+            });
+        }
         Err(e) if session_expired(&e) => return begin_sign_in(),
         Err(e) => {
             log::warn!("KUBUNO: saved places failed: {e}");
-            STATE.with(|s| s.borrow_mut().library_status = "Lieux enregistrés indisponibles.".into());
+            STATE.with(|s| {
+                let mut s = s.borrow_mut();
+                s.library_status = if s.saved.is_empty() {
+                    "Lieux enregistrés indisponibles.".into()
+                } else {
+                    "Hors ligne : dernière liste connue.".into()
+                };
+            });
         }
     }
     publish();
@@ -660,6 +1007,27 @@ fn pick_saved(item: Option<usize>) {
     if let Some(place) = place {
         select_place(place, true);
     }
+}
+
+/// The trash button of a saved-place row: remove the place from the account (`DELETE /places/{id}`).
+fn delete_saved(item: Option<usize>) {
+    let place = STATE.with(|s| item.and_then(|i| s.borrow().saved.get(i).cloned()));
+    let (Some(place), Some(api)) = (place, api()) else { return };
+    let Some(id) = place.id.clone() else { return };
+    STATE.with(|s| s.borrow_mut().saved.retain(|p| p.id.as_deref() != Some(id.as_str())));
+    publish();
+    spawn(async move {
+        let result = net::delete_place(&api, &id).await;
+        post_ui(move || match result {
+            Ok(()) => open_library(),
+            Err(e) if session_expired(&e) => begin_sign_in(),
+            Err(e) => {
+                log::warn!("KUBUNO: remove place failed: {e}");
+                STATE.with(|s| s.borrow_mut().library_status = "Suppression impossible.".into());
+                open_library();
+            }
+        });
+    });
 }
 
 /// The friendly French label for a place category (an OSM `category`/`type`); « Lieu » when unknown.
@@ -694,6 +1062,11 @@ fn begin_sign_in() {
         let mut s = s.borrow_mut();
         s.session = None;
         s.nav_active = false;
+        // Nothing of the previous account stays in memory.
+        s.saved.clear();
+        s.traces.clear();
+        s.history.clear();
+        s.track = None;
     });
     map_view::clear();
     set_screen(Screen::SignIn);
@@ -740,6 +1113,12 @@ fn refresh_profile() {
 /// Sign out: close the server session (best effort), forget the account here, back to the sign-in screens.
 fn sign_out() {
     let Some(session) = STATE.with(|s| s.borrow_mut().session.take()) else { return begin_sign_in() };
+    // What the phone kept for the account goes with the session.
+    let account = cache::account_key(&session);
+    spawn({
+        let account = account.clone();
+        async move { cache::clear(&AppDir::cache(), &account) }
+    });
     spawn(async move {
         let result = session.sign_out(platform_store()).await;
         post_ui(move || {
@@ -755,8 +1134,16 @@ fn sign_out() {
 /// Register the app's host controls, then reopen the last session (or start the sign-in). The shell calls it once, on
 /// its UI thread, after installing the OS secret store and before the first frame (through [`APP`]); a tool rendering
 /// the views off-device calls it first too.
+/// Register the host controls only (the preview scenes need them without opening a session).
+#[cfg(feature = "preview")]
+pub(crate) fn register_host_control_for_preview() {
+    register_host_control("MapView", MapView::default());
+    register_host_control("ElevationChart", ElevationChart);
+}
+
 pub fn setup() {
     register_host_control("MapView", MapView::default());
+    register_host_control("ElevationChart", ElevationChart);
     match Session::restore_last(platform_store()) {
         Ok(Some(session)) => signed_in(session),
         Ok(None) => begin_sign_in(),
@@ -810,6 +1197,7 @@ mod tests {
     fn picking_a_result_opens_its_place_card() {
         reset();
         let place = Place {
+            id: None,
             name: "Tour Eiffel".into(),
             detail: "Champ de Mars, 75007 Paris".into(),
             lat: 48.8584,
@@ -833,6 +1221,7 @@ mod tests {
             let mut s = s.borrow_mut();
             s.screen = Screen::Directions;
             s.dir_dest = Some(Place {
+                id: None,
                 name: "Dest".into(),
                 detail: String::new(),
                 lat: 48.86,
@@ -871,5 +1260,208 @@ mod tests {
         assert_eq!(category_label(None), "Lieu");
         assert_eq!(category_label(Some("tourism")), "Tourisme");
         assert_eq!(category_label(Some("restaurant")), "Restaurant");
+    }
+
+    // ── Against a mock server: the real API client, the real requests ─────────────────────────────────────────────
+
+    use crate::testing::{self, Mock};
+
+    /// Sign the app in on `mock` and show the home map.
+    fn signed_in_on(mock: &Mock) {
+        testing::reset();
+        let session = testing::test_session(&mock.base);
+        STATE.with(|s| {
+            let mut s = s.borrow_mut();
+            s.session = Some(session);
+            s.screen = Screen::Home;
+        });
+    }
+
+    fn eiffel() -> Place {
+        Place {
+            id: None,
+            name: "Tour Eiffel".into(),
+            detail: "Champ de Mars, Paris".into(),
+            lat: 48.8584,
+            lng: 2.2945,
+            category: Some("tourism".into()),
+            osm_type: Some("way".into()),
+            osm_id: Some(5013364),
+        }
+    }
+
+    #[test]
+    fn saving_a_place_keeps_its_id_and_a_second_tap_removes_it() {
+        let _ui = testing::ui_lock();
+        let mock = testing::serve(|req| match (req.method.as_str(), req.path()) {
+            ("POST", "/api/v1/maps/places") => (200, r#"{ "place": { "id": "pl-1", "name": "Tour Eiffel", "lat": 48.8584, "lng": 2.2945 } }"#.into()),
+            ("DELETE", "/api/v1/maps/places/pl-1") => (200, r#"{ "deleted": true }"#.into()),
+            _ => (404, "{}".into()),
+        });
+        signed_in_on(&mock);
+        select_place(eiffel(), false);
+        do_save_place();
+        testing::wait_until(|| STATE.with(|s| s.borrow().place_saved));
+        assert_eq!(STATE.with(|s| s.borrow().selected.as_ref().and_then(|p| p.id.clone())).as_deref(), Some("pl-1"));
+        let posted = mock.seen().into_iter().find(|r| r.method == "POST").expect("the place was posted");
+        assert_eq!(posted.json()["name"], "Tour Eiffel");
+        assert_eq!(posted.json()["osm_id"], 5013364);
+
+        do_save_place(); // saved already: the button now removes it
+        testing::wait_until(|| !STATE.with(|s| s.borrow().place_saved));
+        assert!(mock.seen().iter().any(|r| r.method == "DELETE" && r.path() == "/api/v1/maps/places/pl-1"));
+    }
+
+    #[test]
+    fn an_explore_chip_lists_the_category_nearest_first() {
+        let _ui = testing::ui_lock();
+        let mock = testing::serve(|req| match req.path() {
+            "/api/v1/maps/overpass/nearby" => (
+                200,
+                r#"{ "count": 2, "results": [
+                    { "osm_type": "node", "osm_id": 2, "lat": 48.900, "lng": 2.40, "name": "Loin", "category": "cafe" },
+                    { "osm_type": "node", "osm_id": 1, "lat": 48.857, "lng": 2.353, "name": "Près", "category": "cafe" } ] }"#
+                    .into(),
+            ),
+            _ => (404, "{}".into()),
+        });
+        signed_in_on(&mock);
+        let (id, label) = explore::category_of_handler("cat_cafe").expect("a known chip");
+        explore::explore(id, label);
+        assert_eq!(screen(), Screen::Search);
+        testing::wait_until(|| !STATE.with(|s| s.borrow().results.is_empty()));
+        let names: Vec<String> = STATE.with(|s| s.borrow().results.iter().map(|p| p.name.clone()).collect());
+        assert_eq!(names, ["Près", "Loin"], "the nearest place comes first");
+        let seen = mock.seen();
+        let q = seen.iter().find(|r| r.path() == "/api/v1/maps/overpass/nearby").expect("asked the server").query().to_string();
+        assert!(q.contains("categories=cafe") && q.contains("radius=1500"), "{q}");
+        assert!(STATE.with(|s| s.borrow().explore_center.is_some()), "the rows show their distance from the centre");
+    }
+
+    #[test]
+    fn the_search_screen_shows_the_account_history_and_can_clear_it() {
+        let _ui = testing::ui_lock();
+        let mock = testing::serve(|req| match (req.method.as_str(), req.path()) {
+            ("GET", "/api/v1/maps/search/history") => (
+                200,
+                r#"{ "history": [ { "query": "tour eiffel", "result_name": "Tour Eiffel", "result_lat": 48.85, "result_lng": 2.29 } ] }"#.into(),
+            ),
+            ("DELETE", "/api/v1/maps/search/history") => (200, "{}".into()),
+            _ => (404, "{}".into()),
+        });
+        signed_in_on(&mock);
+        open_search();
+        testing::wait_until(|| !STATE.with(|s| s.borrow().history.is_empty()));
+        pick_history(Some(0));
+        assert_eq!(screen(), Screen::Place, "a history entry with a place opens its card");
+        set_screen(Screen::Search);
+        clear_history();
+        assert!(STATE.with(|s| s.borrow().history.is_empty()));
+        testing::wait_until(|| mock.seen().iter().any(|r| r.method == "DELETE"));
+    }
+
+    #[test]
+    fn tracks_list_open_import_and_delete() {
+        let _ui = testing::ui_lock();
+        let mock = testing::serve(|req| match (req.method.as_str(), req.path()) {
+            ("GET", "/api/v1/maps/gpx") => (
+                200,
+                r#"{ "traces": [ { "id": "t1", "name": "Boucle", "distance_meters": 12400.0, "elevation_gain": 620.0, "duration_secs": 11400 } ] }"#.into(),
+            ),
+            ("GET", "/api/v1/maps/gpx/t1/track") => (
+                200,
+                r#"{ "track": { "points": [
+                    { "lat": 45.0, "lng": 6.0, "ele": 1000.0, "dist": 0.0 },
+                    { "lat": 45.01, "lng": 6.01, "ele": 1100.0, "dist": 1500.0 } ],
+                  "distance_meters": 12400.0, "elevation_gain": 620.0, "elevation_loss": 600.0, "duration_secs": 11400 } }"#
+                    .into(),
+            ),
+            ("POST", "/api/v1/maps/gpx") => (200, r#"{ "trace": { "id": "t2", "name": "Nouvelle" } }"#.into()),
+            ("DELETE", "/api/v1/maps/gpx/t1") => (200, r#"{ "deleted": true }"#.into()),
+            _ => (404, "{}".into()),
+        });
+        signed_in_on(&mock);
+        STATE.with(|s| s.borrow_mut().screen = Screen::Library);
+        tracks::show_tab(Tab::Tracks);
+        testing::wait_until(|| !STATE.with(|s| s.borrow().traces.is_empty()));
+        assert_eq!(tracks::summary(&STATE.with(|s| s.borrow().traces[0].clone())), "12 km · 620 m D+ · 3 h 10");
+
+        tracks::open(Some(0));
+        testing::wait_until(|| screen() == Screen::Track);
+        assert_eq!(STATE.with(|s| s.borrow().track.as_ref().map(|t| t.track.points.len())), Some(2));
+
+        tracks::upload("Nouvelle".into(), b"<gpx/>".to_vec());
+        testing::wait_until(|| mock.seen().iter().filter(|r| r.method == "GET" && r.path() == "/api/v1/maps/gpx").count() >= 2);
+        let up = mock.seen().into_iter().find(|r| r.method == "POST").expect("the file was posted");
+        assert_eq!(up.target, "/api/v1/maps/gpx?name=Nouvelle");
+        assert_eq!(up.body, "<gpx/>", "the raw file is the body");
+
+        STATE.with(|s| s.borrow_mut().traces = vec![Trace { id: "t1".into(), name: "Boucle".into(), distance_m: 1.0, elevation_gain_m: 0.0, duration_secs: None }]);
+        tracks::delete(Some(0));
+        testing::wait_until(|| mock.seen().iter().any(|r| r.method == "DELETE" && r.path() == "/api/v1/maps/gpx/t1"));
+    }
+
+    #[test]
+    fn a_long_press_on_the_map_drops_a_pin_and_names_the_spot() {
+        let _ui = testing::ui_lock();
+        let mock = testing::serve(|req| match req.path() {
+            "/api/v1/maps/geocode/reverse" => (
+                200,
+                r#"{ "result": { "display_name": "Rue de Rivoli, Paris, France", "lat": "48.86", "lon": "2.36", "type": "road" } }"#.into(),
+            ),
+            _ => (404, "{}".into()),
+        });
+        signed_in_on(&mock);
+        setup_controls_only();
+        // Paint the map once, as the shell does, so the viewport is known.
+        let _ = kubuno_mobile_render::render_view(HOME, 1080, 2340, None, None);
+        assert!(map_view::center().is_some(), "the map reports where it is centred");
+        hold_map(540.0, 1170.0);
+        assert_eq!(screen(), Screen::Place);
+        testing::wait_until(|| STATE.with(|s| s.borrow().selected.as_ref().is_some_and(|p| p.name == "Rue de Rivoli")));
+        let q = mock.seen().into_iter().find(|r| r.path() == "/api/v1/maps/geocode/reverse").expect("asked").query().to_string();
+        assert!(q.contains("lat=48.8") && q.contains("lng=2.3"), "{q}");
+        // The pin stays where the finger was, not where the geocoder snapped the answer.
+        let pin = STATE.with(|s| s.borrow().selected.clone()).expect("selected");
+        assert!((pin.lat - 48.8590).abs() < 0.01 && (pin.lng - 2.3610).abs() < 0.01, "{pin:?}");
+    }
+
+    #[test]
+    fn the_map_and_the_place_card_declare_the_long_press_and_the_share_buttons() {
+        setup_controls_only();
+        let hits = kubuno_mobile_render::view_hits(HOME, 1080, 2340, None, None);
+        assert!(hits.iter().any(|h| h.events.iter().any(|(e, f)| e == "LongPress" && f == "hold_map")), "home map");
+        let hits = kubuno_mobile_render::view_hits(PLACE, 1080, 2340, None, None);
+        for handler in ["share_place", "copy_place", "save_place", "start_directions"] {
+            assert!(hits.iter().any(|h| h.events.iter().any(|(_, f)| f == handler)), "{handler}");
+        }
+    }
+
+    #[test]
+    fn swapping_runs_the_trip_the_other_way_round() {
+        let _ui = testing::ui_lock();
+        let mock = testing::serve(|req| match req.path() {
+            "/api/v1/maps/routes" => (200, r#"{ "mode": "driving", "routes": [] }"#.into()),
+            _ => (404, "{}".into()),
+        });
+        signed_in_on(&mock);
+        STATE.with(|s| {
+            let mut s = s.borrow_mut();
+            s.center = (2.30, 48.80);
+            s.dir_dest = Some(eiffel());
+            s.screen = Screen::Directions;
+        });
+        recompute_route();
+        testing::wait_until(|| mock.seen().iter().any(|r| r.method == "POST"));
+        swap_endpoints();
+        testing::wait_until(|| mock.seen().iter().filter(|r| r.method == "POST").count() >= 2);
+        let posts: Vec<_> = mock.seen().into_iter().filter(|r| r.method == "POST").collect();
+        assert_eq!(posts[0].json()["waypoints"][0]["lat"], 48.80, "first leg starts at the map centre");
+        assert_eq!(posts[1].json()["waypoints"][0]["lat"], 48.8584, "swapped: it starts at the place");
+    }
+
+    fn setup_controls_only() {
+        register_host_control("MapView", MapView::default());
+        register_host_control("ElevationChart", ElevationChart);
     }
 }

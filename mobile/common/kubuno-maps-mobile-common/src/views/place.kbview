@@ -16,7 +16,7 @@
     </Stack>
   </Stack>
 
-  <Stack Dock="Bottom" BackColor="#FFFFFF" CornerRadius="16" Elevation="Lg" Padding="20, 10, 12, 16" CrossAlign="Stretch" Gap="0">
+  <Stack Dock="Bottom" BackColor="#FFFFFF" CornerRadius="16" Elevation="Lg" Padding="20, 10, 12, 34" CrossAlign="Stretch" Gap="0">
     <Stack CrossAlign="Center">
       <Stack Width="32" Height="4" BackColor="#DADCE0" CornerRadius="9999"/>
     </Stack>
@@ -46,12 +46,23 @@
         <Label Text="{Bind save_label}" Role="Caption" ForeColor="#5F6368"/>
       </Stack>
       <Stack CrossAlign="Center" Gap="2" Width="64">
-        <IconButton Icon="Share" Diameter="40" IconSize="22" IconColor="#1A73E8"/>
+        <IconButton x:Name="place_share" OnClick="share_place" Icon="Share" Diameter="40" IconSize="22" IconColor="#1A73E8"/>
         <Label Text="Partager" Role="Caption" ForeColor="#5F6368"/>
       </Stack>
     </Stack>
+
+    <!-- The coordinates, with a copy button, and what the share or the copy answered. -->
+    <Stack Direction="LeftToRight" CrossAlign="Center" Gap="8" Padding="0, 12, 8, 0">
+      <Icon Name="Compass" Size="18" ForeColor="#5F6368"/>
+      <Label Stack.Fill="true" Text="{Bind place_coordinates}" Role="Body" ForeColor="#5F6368"/>
+      <Stack x:Name="place_copy" OnClick="copy_place" Direction="LeftToRight" CrossAlign="Center" Gap="6" BackColor="#F1F3F4" CornerRadius="9999" Padding="12, 6, 12, 6">
+        <Icon Name="Copy" Size="16" ForeColor="#1A73E8"/>
+        <Label Text="Copier" Role="Caption" ForeColor="#202124"/>
+      </Stack>
+    </Stack>
+    <Label Visible="{Bind has_place_notice}" Text="{Bind place_notice}" Role="Caption" ForeColor="#5F6368" Padding="0, 6, 8, 0"/>
   </Stack>
 
-  <MapView Dock="Fill"/>
+  <MapView Dock="Fill" OnLongPress="hold_map"/>
 
 </Panel>

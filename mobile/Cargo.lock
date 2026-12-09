@@ -1093,6 +1093,7 @@ version = "0.1.0"
 dependencies = [
  "kubuno-maps-core",
  "kubuno-mobile-account",
+ "kubuno-mobile-platform",
  "kubuno-mobile-render",
  "kubuno-mobile-signin",
  "log",
