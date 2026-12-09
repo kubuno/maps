@@ -1,0 +1,151 @@
+//! Sample scenes for the screenshot example: the app in a given screen, with made-up data, no server needed. Compiled
+//! only with the `preview` feature (never in the app).
+
+use crate::controls::{elevation, map_view};
+use crate::net::{NavStep, Place, RouteOption, Trace, Track, TrackPoint};
+use crate::tracks::{self, Opened, Tab};
+use crate::{publish, Screen, STATE};
+
+fn place(name: &str, detail: &str, lat: f64, lng: f64, category: &str) -> Place {
+    Place {
+        id: None,
+        name: name.into(),
+        detail: detail.into(),
+        lat,
+        lng,
+        category: Some(category.into()),
+        osm_type: None,
+        osm_id: None,
+    }
+}
+
+/// The scenes [`scene`] knows, in the order the example renders them.
+pub const SCENES: &[&str] = &["home", "search", "explore", "place", "directions", "navigation", "library", "tracks", "track", "layers"];
+
+/// A made-up hike near the centre of the embedded map, with an elevation profile.
+fn sample_track() -> Track {
+    let points: Vec<TrackPoint> = (0..60)
+        .map(|i| {
+            let t = f64::from(i) / 59.0;
+            TrackPoint {
+                lng: 2.3510 + 0.0095 * t + 0.0030 * (t * 9.0).sin(),
+                lat: 48.8570 + 0.0050 * t + 0.0020 * (t * 7.0).cos(),
+                ele: Some(120.0 + 90.0 * (t * 6.0).sin().abs() + 60.0 * t),
+                dist: t * 12_400.0,
+            }
+        })
+        .collect();
+    Track {
+        points,
+        distance_m: 12_400.0,
+        elevation_gain_m: 620.0,
+        elevation_loss_m: 580.0,
+        min_ele: Some(120.0),
+        max_ele: Some(270.0),
+        duration_secs: Some(11_400),
+    }
+}
+
+fn sample_traces() -> Vec<Trace> {
+    vec![
+        Trace { id: "t1".into(), name: "Boucle du Mont Aigu".into(), distance_m: 12_400.0, elevation_gain_m: 620.0, duration_secs: Some(11_400) },
+        Trace { id: "t2".into(), name: "Canal Saint-Martin".into(), distance_m: 5_200.0, elevation_gain_m: 12.0, duration_secs: Some(3_600) },
+        Trace { id: "t3".into(), name: "Sortie vélo dominicale".into(), distance_m: 48_000.0, elevation_gain_m: 410.0, duration_secs: Some(7_800) },
+    ]
+}
+
+fn sample_route() -> RouteOption {
+    RouteOption {
+        duration_secs: 845.0,
+        distance_m: 6_230.0,
+        geometry: Vec::new(),
+        steps: vec![
+            NavStep { instruction: "Départ sur Avenue des Arts".into(), distance_m: 300.0, lng: 2.352, lat: 48.857 },
+            NavStep { instruction: "Tournez à droite sur Quai de la Rapée".into(), distance_m: 1_100.0, lng: 2.356, lat: 48.859 },
+            NavStep { instruction: "Au rond-point sur Place de la Bastille".into(), distance_m: 2_400.0, lng: 2.360, lat: 48.861 },
+            NavStep { instruction: "Arrivée".into(), distance_m: 0.0, lng: 2.364, lat: 48.862 },
+        ],
+    }
+}
+
+/// Put the app in `name` (one of [`SCENES`]) with sample data, ready to render.
+pub fn scene(name: &str) {
+    crate::register_host_control_for_preview();
+    map_view::clear();
+    elevation::clear();
+    STATE.with(|s| *s.borrow_mut() = crate::State::new());
+    STATE.with(|s| {
+        let mut s = s.borrow_mut();
+        s.account_label = "Camille Martin".into();
+        s.account_server = "kubuno.example.org".into();
+        s.screen = Screen::Home;
+    });
+    match name {
+        "search" => STATE.with(|s| {
+            let mut s = s.borrow_mut();
+            s.screen = Screen::Search;
+            s.search_status = "Saisissez un lieu ou une adresse, puis validez".into();
+            s.history = vec![
+                crate::net::HistoryEntry { query: "tour eiffel".into(), place: Some(place("Tour Eiffel", "", 48.8584, 2.2945, "tourism")) },
+                crate::net::HistoryEntry { query: "boulangerie rue des lilas".into(), place: None },
+            ];
+        }),
+        "explore" => STATE.with(|s| {
+            let mut s = s.borrow_mut();
+            s.screen = Screen::Search;
+            s.search_status = "Cafés à proximité".into();
+            s.explore_center = Some((2.3610, 48.8590));
+            s.results = vec![
+                place("Café de la Place", "", 48.8596, 2.3615, "cafe"),
+                place("Le Petit Zinc", "", 48.8571, 2.3628, "cafe"),
+                place("Brûlerie du Marais", "", 48.8612, 2.3571, "cafe"),
+                place("Café", "", 48.8560, 2.3680, "cafe"),
+            ];
+        }),
+        "place" => {
+            let p = place(
+                "Place de la Bastille",
+                "Place de la Bastille, 75004 Paris, Île-de-France, France",
+                48.8531,
+                2.3691,
+                "tourism",
+            );
+            STATE.with(|s| s.borrow_mut().screen = Screen::Home);
+            crate::select_place(p, false);
+            STATE.with(|s| s.borrow_mut().place_notice = "Coordonnées copiées".into());
+        }
+        "directions" | "navigation" => {
+            let route = sample_route();
+            map_view::set_route(vec![(2.352, 48.857), (2.356, 48.859), (2.360, 48.861), (2.364, 48.862)]);
+            STATE.with(|s| {
+                let mut s = s.borrow_mut();
+                s.dir_dest = Some(place("Place de la Bastille", "", 48.862, 2.364, "tourism"));
+                s.routes = vec![route.clone(), RouteOption { duration_secs: 1_020.0, distance_m: 5_800.0, ..route.clone() }];
+                s.route_sel = 0;
+                s.screen = if name == "navigation" { Screen::Navigation } else { Screen::Directions };
+                if name == "navigation" {
+                    s.nav_active = true;
+                    s.nav_distance = "300 m".into();
+                    s.nav_instruction = "Tournez à droite sur Quai de la Rapée".into();
+                    s.nav_eta = "12 min".into();
+                    s.nav_remaining = "5.1 km restants".into();
+                }
+            });
+        }
+        "library" | "tracks" => STATE.with(|s| {
+            let mut s = s.borrow_mut();
+            s.screen = Screen::Library;
+            s.library_tab = if name == "tracks" { Tab::Tracks } else { Tab::Places };
+            s.saved = vec![
+                Place { id: Some("1".into()), ..place("Maison", "8 rue des Lilas, 75011 Paris", 48.86, 2.37, "home") },
+                Place { id: Some("2".into()), ..place("Bureau", "12 avenue de la République, 75011 Paris", 48.865, 2.38, "office") },
+                Place { id: Some("3".into()), ..place("Tour Eiffel", "Champ de Mars, 75007 Paris", 48.8584, 2.2945, "tourism") },
+            ];
+            s.traces = sample_traces();
+        }),
+        "track" => tracks::show(Opened { trace: sample_traces().remove(0), track: sample_track() }),
+        "layers" => STATE.with(|s| s.borrow_mut().screen = Screen::Layers),
+        _ => {}
+    }
+    publish();
+}
