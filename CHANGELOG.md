@@ -24,6 +24,7 @@ number at release time, and CI publishes that section as the GitHub Release note
   snapshots; live vector tiles are not here yet. Verified live on Android against a Kubuno server.
 
 ### Changed
+- Mobile client now depends on core's mobile crates through the published `mobile-v0.1.1-alpha` tag, so the repository builds on its own.
 - **Desktop framework updated to `desktop-v0.1.7-alpha`, the portable framework.** No behaviour change for the Maps desktop app. The Linux and macOS stub launchers now build their platform descriptor in one expression (clippy clean).
 - **Sketch panel is now a Visual Studio-designable view.** The sketch tools panel (drawing tools, colour palette,
   drawn items, save/share and saved sketches) is now a `.kbcontrol` with a TypeScript code-behind, editable in the
