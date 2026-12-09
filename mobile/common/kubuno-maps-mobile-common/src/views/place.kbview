@@ -38,7 +38,7 @@
 
     <Stack Direction="LeftToRight" CrossAlign="Center" Gap="8" Padding="0, 16, 8, 0">
       <Stack x:Name="place_directions" OnClick="start_directions" Stack.Fill="true" Direction="LeftToRight" CrossAlign="Center" Justify="Center" Gap="8" BackColor="#2B7FFF" CornerRadius="8" Height="50">
-        <Icon Name="Navigation" Size="20" ForeColor="#FFFFFF"/>
+        <Icon Name="CornerUpRight" Size="20" ForeColor="#FFFFFF"/>
         <Label Text="Itinéraire" Role="Body" FontWeight="SemiBold" ForeColor="#FFFFFF"/>
       </Stack>
       <Stack CrossAlign="Center" Gap="2" Width="64">

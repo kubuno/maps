@@ -50,7 +50,7 @@
     <Repeater Items="routes" Gap="8">
       <Stack x:Name="route" OnClick="select_route" Direction="LeftToRight" CrossAlign="Center" Gap="14" BackColor="{Bind route_bg}" BorderBrush="#E8EAED" BorderThickness="1" CornerRadius="8" Padding="14, 10, 14, 10">
         <Stack CrossAlign="Center" Justify="Center" BackColor="#1A73E8" CornerRadius="9999" Width="44" Height="44">
-          <Icon Name="Navigation" Size="22" ForeColor="#FFFFFF"/>
+          <Icon Name="Route" Size="22" ForeColor="#FFFFFF"/>
         </Stack>
         <Stack Stack.Fill="true" Gap="1">
           <Label Text="{Bind route_duration}" Role="Title" FontWeight="SemiBold" ForeColor="#1A73E8"/>
@@ -60,7 +60,7 @@
     </Repeater>
 
     <Stack x:Name="dir_start" OnClick="start_nav" Direction="LeftToRight" CrossAlign="Center" Justify="Center" Gap="10" BackColor="#2B7FFF" CornerRadius="8" Height="54">
-      <Icon Name="Navigation" Size="20" ForeColor="#FFFFFF"/>
+      <Icon Name="CornerUpRight" Size="20" ForeColor="#FFFFFF"/>
       <Label Text="Démarrer" Role="Subtitle" FontWeight="SemiBold" ForeColor="#FFFFFF"/>
     </Stack>
 

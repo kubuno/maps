@@ -23,14 +23,14 @@
     </Stack>
     <Separator/>
 
-    <!-- The tabs: saved places and GPX tracks. -->
+    <!-- The tabs: saved places and GPX tracks. The tab stretches so the active bar spans it; the label is centred in its own box. -->
     <Stack Direction="LeftToRight">
-      <Stack x:Name="tab_places" OnClick="tab_places" Stack.Fill="true" CrossAlign="Center" Gap="6" Padding="0, 8, 0, 0">
-        <Label Text="Lieux" Role="Body" FontWeight="SemiBold" ForeColor="{Bind tab_places_color}"/>
+      <Stack x:Name="tab_places" OnClick="tab_places" Stack.Fill="true" CrossAlign="Stretch" Gap="6" Padding="0, 8, 0, 0">
+        <Stack CrossAlign="Center"><Label Text="Lieux" Role="Body" FontWeight="SemiBold" ForeColor="{Bind tab_places_color}"/></Stack>
         <Stack Height="3" BackColor="{Bind tab_places_bar}"/>
       </Stack>
-      <Stack x:Name="tab_tracks" OnClick="tab_tracks" Stack.Fill="true" CrossAlign="Center" Gap="6" Padding="0, 8, 0, 0">
-        <Label Text="Traces" Role="Body" FontWeight="SemiBold" ForeColor="{Bind tab_tracks_color}"/>
+      <Stack x:Name="tab_tracks" OnClick="tab_tracks" Stack.Fill="true" CrossAlign="Stretch" Gap="6" Padding="0, 8, 0, 0">
+        <Stack CrossAlign="Center"><Label Text="Traces" Role="Body" FontWeight="SemiBold" ForeColor="{Bind tab_tracks_color}"/></Stack>
         <Stack Height="3" BackColor="{Bind tab_tracks_bar}"/>
       </Stack>
     </Stack>
