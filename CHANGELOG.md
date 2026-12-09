@@ -14,6 +14,17 @@ number at release time, and CI publishes that section as the GitHub Release note
 - Mobile app: the Android build now passes `cargo clippy -D warnings` (a false-positive thread-local lint on the Android target is silenced), and the lock file follows the shared mobile crates.
 
 ### Added
+- **Mobile app: the rest of the Android app's features.** Explore chips (restaurants, cafes, fuel, pharmacies and more) list the
+  places of a category nearest first around the map centre; the search screen shows your recent searches (with a button to
+  clear them) and they are kept for offline. Holding a finger on the map asks what is there and opens its card. The place
+  card can share the place (system share sheet with its name, address and an OpenStreetMap link), copy its coordinates, and
+  remove it again once saved. Directions get a working swap button and the chosen travel mode and route are highlighted.
+  The library gets its « Traces » tab: import a GPX file with the system picker, open a track to see it on the map with its
+  distance, climb, duration and elevation profile, delete it. Saved places can be removed from the library. The saved
+  places, tracks and recent searches are cached in the app's private cache directory and shown when the server cannot be
+  reached. The home screen no longer shows sample data.
+- Mobile app: the Android build wraps the shared Java glue (`mobile/android/build-apk.sh`), needed by the file picker.
+- Mobile app: a `preview` feature and a `render_scenes` example draw the main screens with sample data, without a device.
 - **Mobile app: real places, directions and saved places, from your Kubuno server.** The Rust mobile app's screens
   are now driven by the live Maps module, replacing the placeholder data. Searching a place returns real geocoding
   results; opening one shows its card with the real name, category and address and drops its pin on the map, centred
