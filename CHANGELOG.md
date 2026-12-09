@@ -9,6 +9,9 @@ number at release time, and CI publishes that section as the GitHub Release note
 
 ## [Unreleased]
 
+### Fixed
+- Mobile app: the Android build now passes `cargo clippy -D warnings` (a false-positive thread-local lint on the Android target is silenced), and the lock file follows the shared mobile crates.
+
 ### Added
 - **Mobile app: real places, directions and saved places, from your Kubuno server.** The Rust mobile app's screens
   are now driven by the live Maps module, replacing the placeholder data. Searching a place returns real geocoding

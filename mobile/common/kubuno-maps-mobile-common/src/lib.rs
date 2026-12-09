@@ -10,6 +10,8 @@
 //! (`net`), and publishes the state to the data-bound screens. The flow mirrors the retired Kotlin `MapsViewModel`:
 //! search (`/geocode/search`), a selected place, directions (`/routes`, OSRM), a simulated turn-by-turn navigation,
 //! and the account's saved places (`/places`). Live vector tiles are not here - the map stays the themed snapshot.
+// Clippy on the Android target wrongly reports the (already `const`) thread-local initializers as non-const.
+#![allow(clippy::missing_const_for_thread_local)]
 
 mod controls;
 mod net;
