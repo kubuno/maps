@@ -40,6 +40,8 @@ pub(crate) struct Frame {
     pub distance: String,
     /// The next manoeuvre's instruction.
     pub instruction: String,
+    /// The next manoeuvre's icon.
+    pub icon: &'static str,
     /// Time left.
     pub eta: String,
     /// Distance left.
@@ -56,8 +58,8 @@ pub(crate) struct Guide {
     cumulative: Vec<f64>,
     total_m: f64,
     duration_secs: f64,
-    /// Each step's instruction and where along the route it starts, in metres.
-    steps: Vec<(String, f64)>,
+    /// Each step's instruction, icon and where along the route it starts, in metres.
+    steps: Vec<(String, &'static str, f64)>,
     /// The segment the user was last matched to (the search never goes back more than one).
     segment: usize,
     off_count: u32,
@@ -99,7 +101,7 @@ impl Guide {
         let mut steps = Vec::with_capacity(route.steps.len());
         for (i, s) in route.steps.iter().enumerate() {
             let start = if i + 1 == route.steps.len() { sum } else { at.min(sum) };
-            steps.push((s.instruction.clone(), start));
+            steps.push((s.instruction.clone(), s.icon, start));
             at += s.distance_m.max(0.0) * scale;
         }
         Some(Guide { geometry, cumulative, total_m: sum, duration_secs: route.duration_secs, steps, segment: 0, off_count: 0 })
@@ -164,6 +166,7 @@ impl Guide {
             return Progress::Arrived(Frame {
                 distance: "Arrivée".into(),
                 instruction: "Vous êtes arrivé à destination".into(),
+                icon: "Flag",
                 eta: fmt_duration_short(0.0),
                 remaining: "Destination atteinte".into(),
                 step: self.steps.len().saturating_sub(1),
@@ -175,13 +178,15 @@ impl Guide {
     /// The texts for a position `along` the route, `remaining` metres from the end.
     fn frame(&self, along: f64, remaining: f64) -> Frame {
         // The step being driven: the last one that started (a little before its exact point counts as started).
-        let current = self.steps.iter().rposition(|(_, start)| *start <= along + PASSED_TOLERANCE_M).unwrap_or(0);
+        let current = self.steps.iter().rposition(|(_, _, start)| *start <= along + PASSED_TOLERANCE_M).unwrap_or(0);
         let upcoming = (current + 1).min(self.steps.len().saturating_sub(1));
-        let (instruction, next_at) = self.steps.get(upcoming).map_or((String::new(), self.total_m), |(i, a)| (i.clone(), *a));
+        let (instruction, icon, next_at) =
+            self.steps.get(upcoming).map_or((String::new(), "ArrowUp", self.total_m), |(i, ic, a)| (i.clone(), *ic, *a));
         let to_next = (next_at - along).max(0.0);
         Frame {
             distance: fmt_distance(to_next),
             instruction,
+            icon,
             eta: fmt_duration_short(self.duration_secs * (remaining / self.total_m)),
             remaining: format!("{} restants", fmt_distance(remaining)),
             step: current,
@@ -203,9 +208,9 @@ mod tests {
             distance_m: 1500.0,
             geometry,
             steps: vec![
-                NavStep { instruction: "Départ sur Rue A".into(), distance_m: 500.0, lng: 2.30, lat: 48.85 },
-                NavStep { instruction: "Tournez à droite sur Rue B".into(), distance_m: 1000.0, lng: lng_of(500.0), lat: 48.85 },
-                NavStep { instruction: "Vous êtes arrivé".into(), distance_m: 0.0, lng: lng_of(1500.0), lat: 48.85 },
+                NavStep { instruction: "Départ sur Rue A".into(), icon: "ArrowUp", distance_m: 500.0, lng: 2.30, lat: 48.85 },
+                NavStep { instruction: "Tournez à droite sur Rue B".into(), icon: "CornerUpRight", distance_m: 1000.0, lng: lng_of(500.0), lat: 48.85 },
+                NavStep { instruction: "Vous êtes arrivé".into(), icon: "Flag", distance_m: 0.0, lng: lng_of(1500.0), lat: 48.85 },
             ],
         }
     }
@@ -227,6 +232,7 @@ mod tests {
         // At the start the next manoeuvre is the turn, 500 m ahead.
         let Progress::OnRoute(f) = g.update(at_metres(2.0, 0.0), 5.0) else { panic!("on route") };
         assert_eq!((f.step, f.distance.as_str(), f.instruction.as_str()), (0, "498 m", "Tournez à droite sur Rue B"));
+        assert_eq!(f.icon, "CornerUpRight");
         assert_eq!(f.remaining, "1.5 km restants");
         // 300 m later the turn is 200 m away.
         let Progress::OnRoute(f) = g.update(at_metres(300.0, 3.0), 5.0) else { panic!("on route") };

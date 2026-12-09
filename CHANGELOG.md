@@ -13,6 +13,7 @@ number at release time, and CI publishes that section as the GitHub Release note
 - Mobile app: the shared mobile crates move from `mobile-v0.1.3-alpha` to `mobile-v0.1.4-alpha` (adds the platform geolocation service).
 
 ### Fixed
+- Mobile app: the manoeuvre icon of the navigation banner now follows the upcoming manoeuvre (left, right, straight, U-turn, roundabout, arrival) instead of always showing a right-turn arrow, even when the instruction said to turn left.
 - Mobile app: the white arrow in the blue circle of a route alternative (and on the « Démarrer » and « Itinéraire » buttons) now shows; it used the renderer's `Navigation` outline, which draws nothing, so the screens use the `Route` and `CornerUpRight` icons instead.
 - Mobile app: the underline bar under the active « Lieux » / « Traces » tab of the library now shows; the tab centred its children, which gave the bar no width.
 - Desktop: Building a desktop `.rsproj` with MSBuild / Visual Studio on Windows no longer fails with an output filename collision: a `desktop/Directory.Build.props` passes `--exclude` to the workspace-wide cargo build so the Linux and macOS entry points, which share the Windows binary name, are not compiled there.

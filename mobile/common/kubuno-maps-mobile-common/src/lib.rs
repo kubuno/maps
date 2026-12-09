@@ -156,6 +156,9 @@ struct State {
     nav_gen: u64,
     nav_distance: String,
     nav_instruction: String,
+    /// Icon of the upcoming manoeuvre in the navigation banner (the view shows the one icon matching it: the renderer
+    /// does not bind an `Icon`'s `Name`).
+    nav_icon: &'static str,
     nav_eta: String,
     nav_remaining: String,
 
@@ -203,6 +206,7 @@ impl State {
             nav_gen: 0,
             nav_distance: String::new(),
             nav_instruction: String::new(),
+            nav_icon: "ArrowUp",
             nav_eta: String::new(),
             nav_remaining: String::new(),
             saved: Vec::new(),
@@ -362,6 +366,12 @@ fn publish() {
             // Navigation.
             .set("nav_distance", s.nav_distance.clone())
             .set("nav_instruction", s.nav_instruction.clone())
+            .set("nav_icon_left", flag(s.nav_icon == "CornerUpLeft"))
+            .set("nav_icon_right", flag(s.nav_icon == "CornerUpRight"))
+            .set("nav_icon_straight", flag(s.nav_icon == "ArrowUp"))
+            .set("nav_icon_uturn", flag(s.nav_icon == "Undo2"))
+            .set("nav_icon_round", flag(s.nav_icon == "RefreshCw"))
+            .set("nav_icon_arrive", flag(s.nav_icon == "Flag"))
             .set("nav_eta", s.nav_eta.clone())
             .set("nav_remaining", s.nav_remaining.clone())
             // Library: the two tabs, the saved places and the tracks.
@@ -917,6 +927,7 @@ fn draw_selected_route() {
 struct NavTick {
     distance: String,
     instruction: String,
+    icon: &'static str,
     eta: String,
     remaining: String,
     focus: Option<(f64, f64)>,
@@ -936,6 +947,7 @@ fn build_nav_ticks(route: &RouteOption) -> Vec<NavTick> {
         ticks.push(NavTick {
             distance: if last { "Arrivée".into() } else { kubuno_maps_core::format::fmt_distance(step.distance_m) },
             instruction: step.instruction.clone(),
+            icon: step.icon,
             eta: kubuno_maps_core::format::fmt_duration_short(remaining_dur),
             remaining: format!("{} restants", kubuno_maps_core::format::fmt_distance(remaining_dist)),
             focus: (step.lng != 0.0 || step.lat != 0.0).then_some((step.lng, step.lat)),
@@ -956,6 +968,7 @@ fn nav_tick(gen: u64, tick: NavTick) {
         let mut s = s.borrow_mut();
         s.nav_distance = tick.distance;
         s.nav_instruction = tick.instruction;
+        s.nav_icon = tick.icon;
         s.nav_eta = tick.eta;
         s.nav_remaining = tick.remaining;
     });
@@ -1340,9 +1353,9 @@ mod tests {
             distance_m: 1000.0,
             geometry: vec![(2.35, 48.85), (2.36, 48.86)],
             steps: vec![
-                net::NavStep { instruction: "Départ sur A".into(), distance_m: 600.0, lng: 2.35, lat: 48.85 },
-                net::NavStep { instruction: "Tournez à droite sur B".into(), distance_m: 400.0, lng: 2.355, lat: 48.855 },
-                net::NavStep { instruction: "Arrivée".into(), distance_m: 0.0, lng: 2.36, lat: 48.86 },
+                net::NavStep { instruction: "Départ sur A".into(), icon: "ArrowUp", distance_m: 600.0, lng: 2.35, lat: 48.85 },
+                net::NavStep { instruction: "Tournez à droite sur B".into(), icon: "CornerUpRight", distance_m: 400.0, lng: 2.355, lat: 48.855 },
+                net::NavStep { instruction: "Arrivée".into(), icon: "Flag", distance_m: 0.0, lng: 2.36, lat: 48.86 },
             ],
         };
         let ticks = build_nav_ticks(&route);

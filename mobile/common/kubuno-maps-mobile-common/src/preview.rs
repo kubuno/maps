@@ -114,10 +114,10 @@ fn sample_route() -> RouteOption {
         distance_m: 6_230.0,
         geometry: Vec::new(),
         steps: vec![
-            NavStep { instruction: "Départ sur Avenue des Arts".into(), distance_m: 300.0, lng: 2.352, lat: 48.857 },
-            NavStep { instruction: "Tournez à droite sur Quai de la Rapée".into(), distance_m: 1_100.0, lng: 2.356, lat: 48.859 },
-            NavStep { instruction: "Au rond-point sur Place de la Bastille".into(), distance_m: 2_400.0, lng: 2.360, lat: 48.861 },
-            NavStep { instruction: "Arrivée".into(), distance_m: 0.0, lng: 2.364, lat: 48.862 },
+            NavStep { instruction: "Départ sur Avenue des Arts".into(), icon: "ArrowUp", distance_m: 300.0, lng: 2.352, lat: 48.857 },
+            NavStep { instruction: "Tournez à droite sur Quai de la Rapée".into(), icon: "CornerUpRight", distance_m: 1_100.0, lng: 2.356, lat: 48.859 },
+            NavStep { instruction: "Au rond-point sur Place de la Bastille".into(), icon: "RefreshCw", distance_m: 2_400.0, lng: 2.360, lat: 48.861 },
+            NavStep { instruction: "Arrivée".into(), icon: "Flag", distance_m: 0.0, lng: 2.364, lat: 48.862 },
         ],
     }
 }
@@ -196,7 +196,8 @@ pub fn scene(name: &str) {
                 if name == "navigation" {
                     s.nav_active = true;
                     s.nav_distance = "300 m".into();
-                    s.nav_instruction = "Tournez à droite sur Quai de la Rapée".into();
+                    s.nav_instruction = "Tournez à gauche sur Rue de Lyon".into();
+                    s.nav_icon = "CornerUpLeft";
                     s.nav_eta = "12 min".into();
                     s.nav_remaining = "5.1 km restants".into();
                 }
@@ -280,10 +281,10 @@ fn located_scene(name: &str) {
                 distance_m: 1_100.0,
                 geometry: line.clone(),
                 steps: vec![
-                    NavStep { instruction: "Départ sur Avenue des Arts".into(), distance_m: 250.0, lng: line[0].0, lat: line[0].1 },
-                    NavStep { instruction: "Tournez à droite sur Quai de la Rapée".into(), distance_m: 500.0, lng: line[5].0, lat: line[5].1 },
-                    NavStep { instruction: "Tournez à gauche sur Rue de Lyon".into(), distance_m: 350.0, lng: line[16].0, lat: line[16].1 },
-                    NavStep { instruction: "Arrivée".into(), distance_m: 0.0, lng: line[22].0, lat: line[22].1 },
+                    NavStep { instruction: "Départ sur Avenue des Arts".into(), icon: "ArrowUp", distance_m: 250.0, lng: line[0].0, lat: line[0].1 },
+                    NavStep { instruction: "Tournez à droite sur Quai de la Rapée".into(), icon: "CornerUpRight", distance_m: 500.0, lng: line[5].0, lat: line[5].1 },
+                    NavStep { instruction: "Tournez à gauche sur Rue de Lyon".into(), icon: "CornerUpLeft", distance_m: 350.0, lng: line[16].0, lat: line[16].1 },
+                    NavStep { instruction: "Arrivée".into(), icon: "Flag", distance_m: 0.0, lng: line[22].0, lat: line[22].1 },
                 ],
             };
             map_view::set_route(line.clone());

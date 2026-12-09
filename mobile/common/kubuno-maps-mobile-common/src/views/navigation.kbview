@@ -9,7 +9,12 @@
 
   <Stack Dock="Top" Padding="12, 12, 12, 0" Gap="8">
     <Stack Direction="LeftToRight" CrossAlign="Center" Gap="16" BackColor="#1A73E8" CornerRadius="16" Elevation="Lg" Padding="16, 16, 16, 16">
-      <Icon Name="CornerUpRight" Size="40" ForeColor="#FFFFFF"/>
+      <Icon Name="CornerUpLeft" Size="40" ForeColor="#FFFFFF" Visible="{Bind nav_icon_left}"/>
+      <Icon Name="CornerUpRight" Size="40" ForeColor="#FFFFFF" Visible="{Bind nav_icon_right}"/>
+      <Icon Name="ArrowUp" Size="40" ForeColor="#FFFFFF" Visible="{Bind nav_icon_straight}"/>
+      <Icon Name="Undo2" Size="40" ForeColor="#FFFFFF" Visible="{Bind nav_icon_uturn}"/>
+      <Icon Name="RefreshCw" Size="40" ForeColor="#FFFFFF" Visible="{Bind nav_icon_round}"/>
+      <Icon Name="Flag" Size="40" ForeColor="#FFFFFF" Visible="{Bind nav_icon_arrive}"/>
       <Stack Stack.Fill="true" Gap="2">
         <Label Text="{Bind nav_distance}" Role="Title" FontWeight="SemiBold" ForeColor="#FFFFFF"/>
         <Label Text="{Bind nav_instruction}" Role="Body" ForeColor="#FFFFFF" Overflow="Wrap"/>

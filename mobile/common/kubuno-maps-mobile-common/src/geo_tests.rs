@@ -231,9 +231,9 @@ fn east_route() -> RouteOption {
         distance_m: 1500.0,
         geometry: (0..=15).map(|i| (east(f64::from(i) * 100.0), 48.8566)).collect(),
         steps: vec![
-            NavStep { instruction: "Départ sur Rue A".into(), distance_m: 500.0, lng: east(0.0), lat: 48.8566 },
-            NavStep { instruction: "Tournez à droite sur Rue B".into(), distance_m: 1000.0, lng: east(500.0), lat: 48.8566 },
-            NavStep { instruction: "Arrivée".into(), distance_m: 0.0, lng: east(1500.0), lat: 48.8566 },
+            NavStep { instruction: "Départ sur Rue A".into(), icon: "ArrowUp", distance_m: 500.0, lng: east(0.0), lat: 48.8566 },
+            NavStep { instruction: "Tournez à droite sur Rue B".into(), icon: "CornerUpRight", distance_m: 1000.0, lng: east(500.0), lat: 48.8566 },
+            NavStep { instruction: "Arrivée".into(), icon: "Flag", distance_m: 0.0, lng: east(1500.0), lat: 48.8566 },
         ],
     }
 }

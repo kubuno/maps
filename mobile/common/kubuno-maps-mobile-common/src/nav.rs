@@ -209,6 +209,7 @@ fn show(frame: &Frame, p: Position) {
         let mut s = s.borrow_mut();
         s.nav_distance.clone_from(&frame.distance);
         s.nav_instruction.clone_from(&frame.instruction);
+        s.nav_icon = frame.icon;
         s.nav_eta.clone_from(&frame.eta);
         s.nav_remaining.clone_from(&frame.remaining);
         if s.nav_live.notice_until.is_none_or(|t| Instant::now() >= t) {

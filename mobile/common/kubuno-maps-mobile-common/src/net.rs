@@ -80,6 +80,8 @@ impl RouteOption {
 #[derive(Clone, Debug, PartialEq)]
 pub struct NavStep {
     pub instruction: String,
+    /// The Lucide icon of the maneuver (see [`maneuver_icon`]), shown in the navigation banner.
+    pub icon: &'static str,
     pub distance_m: f64,
     pub lng: f64,
     pub lat: f64,
@@ -582,6 +584,7 @@ fn route_from_raw(r: RawRoute) -> RouteOption {
             let loc = s.maneuver.location.unwrap_or([0.0, 0.0]);
             NavStep {
                 instruction: maneuver_text(&s.maneuver.kind, s.maneuver.modifier.as_deref(), &s.name),
+                icon: maneuver_icon(&s.maneuver.kind, s.maneuver.modifier.as_deref()),
                 distance_m: s.distance,
                 lng: loc[0],
                 lat: loc[1],
@@ -617,6 +620,21 @@ pub fn maneuver_text(kind: &str, modifier: Option<&str>, name: &str) -> String {
     }
 }
 
+/// The Lucide icon for an OSRM maneuver: left / right turns (slight and sharp included), U-turn, roundabout,
+/// arrival and departure; anything else goes straight ahead.
+pub fn maneuver_icon(kind: &str, modifier: Option<&str>) -> &'static str {
+    let modifier = modifier.unwrap_or("");
+    match kind {
+        "arrive" => "Flag",
+        "roundabout" | "rotary" | "roundabout turn" | "exit roundabout" | "exit rotary" => "RefreshCw",
+        "depart" => "ArrowUp",
+        _ if modifier == "uturn" => "Undo2",
+        _ if modifier.contains("left") => "CornerUpLeft",
+        _ if modifier.contains("right") => "CornerUpRight",
+        _ => "ArrowUp",
+    }
+}
+
 /// The French direction phrase for an OSRM modifier.
 fn direction(modifier: Option<&str>) -> &'static str {
     match modifier.unwrap_or("") {
@@ -630,6 +648,21 @@ fn direction(modifier: Option<&str>) -> &'static str {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_maneuver_icon_follows_the_direction() {
+        assert_eq!(maneuver_icon("turn", Some("left")), "CornerUpLeft");
+        assert_eq!(maneuver_icon("turn", Some("slight left")), "CornerUpLeft");
+        assert_eq!(maneuver_icon("end of road", Some("sharp left")), "CornerUpLeft");
+        assert_eq!(maneuver_icon("turn", Some("right")), "CornerUpRight");
+        assert_eq!(maneuver_icon("fork", Some("slight right")), "CornerUpRight");
+        assert_eq!(maneuver_icon("continue", Some("straight")), "ArrowUp");
+        assert_eq!(maneuver_icon("new name", None), "ArrowUp");
+        assert_eq!(maneuver_icon("continue", Some("uturn")), "Undo2");
+        assert_eq!(maneuver_icon("roundabout", Some("right")), "RefreshCw");
+        assert_eq!(maneuver_icon("arrive", Some("left")), "Flag");
+        assert_eq!(maneuver_icon("depart", Some("left")), "ArrowUp");
+    }
 
     #[test]
     fn a_geocoding_result_becomes_a_place_with_a_short_name() {
