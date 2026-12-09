@@ -141,14 +141,12 @@ fn finish_open(gen: u64, trace: Trace, result: Result<Track, kubuno_mobile_accou
     }
 }
 
-/// Draw `opened` on the map, centre the map on it, and show the track card.
+/// Draw `opened` on the map, frame it, and show the track card.
 pub(crate) fn show(opened: Opened) {
     let geometry = opened.track.geometry();
-    if let Some(&(lng, lat)) = geometry.get(geometry.len() / 2) {
-        map_view::focus(lng, lat);
-    }
+    map_view::fit(&geometry);
     map_view::clear_marker();
-    map_view::set_route(geometry);
+    map_view::set_track(geometry);
     elevation::set_profile(opened.track.profile());
     STATE.with(|s| {
         let mut s = s.borrow_mut();

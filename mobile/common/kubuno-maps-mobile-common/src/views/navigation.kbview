@@ -17,7 +17,7 @@
     </Stack>
   </Stack>
 
-  <Stack Dock="Bottom" Direction="LeftToRight" CrossAlign="Center" Gap="12" BackColor="#FFFFFF" CornerRadius="20" Elevation="Lg" Padding="20, 16, 20, 16">
+  <Stack Dock="Bottom" Direction="LeftToRight" CrossAlign="Center" Gap="12" BackColor="#FFFFFF" CornerRadius="20" Elevation="Lg" Padding="20, 16, 20, 34">
     <Stack Stack.Fill="true" Gap="2">
       <Label Text="{Bind nav_eta}" Role="Title" FontWeight="SemiBold" ForeColor="#202124"/>
       <Label Text="{Bind nav_remaining}" Role="Meta" ForeColor="#5F6368"/>

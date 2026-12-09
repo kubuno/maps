@@ -1,10 +1,56 @@
 //! Sample scenes for the screenshot example: the app in a given screen, with made-up data, no server needed. Compiled
 //! only with the `preview` feature (never in the app).
 
+use std::time::Duration;
+
 use crate::controls::{elevation, map_view};
+use crate::tiles::{FetchFuture, TileKey, TileProvider, TileStore};
 use crate::net::{NavStep, Place, RouteOption, Trace, Track, TrackPoint};
 use crate::tracks::{self, Opened, Tab};
 use crate::{publish, Screen, STATE};
+
+/// A tile of central Paris at zoom 11, saved once from the OpenFreeMap planet tiles (shared with the engine's tests).
+const PARIS_Z11: &[u8] = include_bytes!("../../../../common/core/tests/fixtures/paris-11-1037-704.pbf");
+
+/// The preview's tile source: serves the one fixture tile and nothing else - the screenshots never call a tile server.
+/// The map draws the area around it from that tile (the cells over-zoom it), and the other tiles stay missing.
+struct Fixture;
+
+impl TileProvider for Fixture {
+    fn fetch(&self, key: TileKey) -> FetchFuture {
+        Box::pin(async move { (key == TileKey { z: 11, x: 1037, y: 704 }).then(|| PARIS_Z11.to_vec()) })
+    }
+}
+
+thread_local! {
+    static STORE: TileStore = TileStore::new(Fixture, None, "fr");
+}
+
+/// A `MapView` over the fixture tiles; the scenes share one store, so the bitmaps are drawn once.
+pub(crate) fn map() -> crate::MapView {
+    crate::MapView::with_store(STORE.with(Clone::clone))
+}
+
+/// Render until the map has everything it can show: tiles arrive on background threads, so a screenshot is taken
+/// once the store has been quiet for a moment. `render` draws the screen (and so asks the store for its tiles).
+pub fn settle(mut render: impl FnMut()) {
+    render();
+    let version = || STORE.with(TileStore::version);
+    let (mut last, mut quiet) = (version(), 0);
+    for _ in 0..800 {
+        std::thread::sleep(Duration::from_millis(25));
+        render();
+        let now = version();
+        if now == last {
+            quiet += 1;
+            if quiet >= 8 {
+                break;
+            }
+        } else {
+            (last, quiet) = (now, 0);
+        }
+    }
+}
 
 fn place(name: &str, detail: &str, lat: f64, lng: f64, category: &str) -> Place {
     Place {
@@ -72,6 +118,8 @@ fn sample_route() -> RouteOption {
 pub fn scene(name: &str) {
     crate::register_host_control_for_preview();
     map_view::clear();
+    // The map looks at central Paris, where the fixture tile is.
+    map_view::look_at(2.3522, 48.8566, 13.0);
     elevation::clear();
     STATE.with(|s| *s.borrow_mut() = crate::State::new());
     STATE.with(|s| {
@@ -81,6 +129,14 @@ pub fn scene(name: &str) {
         s.screen = Screen::Home;
     });
     match name {
+        "home" => STATE.with(|s| {
+            let mut s = s.borrow_mut();
+            s.saved = vec![
+                Place { id: Some("1".into()), ..place("Maison", "", 48.8620, 2.3600, "home") },
+                Place { id: Some("2".into()), ..place("Bureau", "", 48.8540, 2.3450, "office") },
+                Place { id: Some("3".into()), ..place("Café", "", 48.8570, 2.3680, "cafe") },
+            ];
+        }),
         "search" => STATE.with(|s| {
             let mut s = s.borrow_mut();
             s.screen = Screen::Search;
@@ -112,11 +168,14 @@ pub fn scene(name: &str) {
             );
             STATE.with(|s| s.borrow_mut().screen = Screen::Home);
             crate::select_place(p, false);
+            map_view::look_at(2.3691, 48.8531, 13.5);
             STATE.with(|s| s.borrow_mut().place_notice = "Coordonnées copiées".into());
         }
         "directions" | "navigation" => {
             let route = sample_route();
-            map_view::set_route(vec![(2.352, 48.857), (2.356, 48.859), (2.360, 48.861), (2.364, 48.862)]);
+            let line = vec![(2.352, 48.857), (2.356, 48.859), (2.360, 48.861), (2.364, 48.862)];
+            map_view::fit(&line);
+            map_view::set_route(line);
             STATE.with(|s| {
                 let mut s = s.borrow_mut();
                 s.dir_dest = Some(place("Place de la Bastille", "", 48.862, 2.364, "tourism"));
@@ -143,7 +202,10 @@ pub fn scene(name: &str) {
             ];
             s.traces = sample_traces();
         }),
-        "track" => tracks::show(Opened { trace: sample_traces().remove(0), track: sample_track() }),
+        "track" => {
+            tracks::show(Opened { trace: sample_traces().remove(0), track: sample_track() });
+            map_view::look_at(2.3558, 48.8595, 14.0);
+        }
         "layers" => STATE.with(|s| s.borrow_mut().screen = Screen::Layers),
         _ => {}
     }

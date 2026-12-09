@@ -9,11 +9,12 @@ mobile/
 ├── common/kubuno-maps-mobile-common/            the complete app, portable
 │   ├── src/views/*.kbview                       the screens (home, directions, layers, library, navigation,
 │   │                                            place, search, track), edited in Visual Studio
-│   ├── src/controls/                            the host controls of the renderer: map_view.rs (the interactive
-│   │                                            themed map) and elevation.rs (a track's elevation profile)
+│   ├── src/controls/                            the host controls of the renderer: map_view.rs (the live,
+│   │                                            interactive map) and elevation.rs (a track's elevation profile)
+│   ├── src/tiles.rs, raster.rs                  the live basemap: tile maths, the tile store (fetch, disk and memory
+│   │                                            caches, background rasterising) and the tiny-skia style canvas
 │   ├── src/net.rs, explore.rs, tracks.rs,       the server calls and the app logic: places, directions, explore
 │   │   share.rs, cache.rs                       chips, GPX tracks, sharing, the offline cache
-│   ├── src/assets/maps/                         the themed basemap snapshots + the demo route (see its README)
 │   └── examples/                                render the screens / the map gestures to PNG, no device needed
 ├── android/build-apk.sh                         builds the APK with the Java glue (file picker)
 ├── android/kubuno-maps-mobile-android/          the APK's entry point (package com.kubuno.maps, launcher icon)
@@ -50,6 +51,9 @@ The previous Kotlin/Jetpack Compose app (MapLibre Native) that lived here is ret
 
 Everything goes through the signed-in account of your Kubuno server (the Maps module's `/api/v1/maps/` routes).
 
+- A live map: the OpenFreeMap vector tiles (the basemap of the web and desktop apps), styled with the shared engine and
+  drawn on the phone; drag to pan, pinch to zoom, place names without overlaps, the route, the selected place, the saved
+  places and the GPX track drawn over it. See "The live map" below (the tiles come straight from OpenFreeMap, not through your server).
 - Search a place or an address, with the account's recent searches (kept for offline) and the explore chips
   (restaurants, cafes, fuel, pharmacies... listed nearest first around the map centre).
 - Hold a finger on the map to ask what is there (reverse geocoding) and open its card.
@@ -61,11 +65,27 @@ Everything goes through the signed-in account of your Kubuno server (the Maps mo
   open one to see its line, statistics and elevation profile, delete). Both lists are cached in the app's private cache
   directory and shown when the server cannot be reached.
 
+## The live map
+
+- **Tiles.** Vector tiles (OpenMapTiles schema) come from OpenFreeMap, free and without a key. They are decoded by
+  `kubuno_maps_core::mvt` and drawn by `kubuno_maps_core::style::paint_tile` (the Kubuno theme) onto a tiny-skia canvas
+  (`src/raster.rs`); the same engine as the desktop map. The data credit (OpenFreeMap, OpenMapTiles, OpenStreetMap) is
+  drawn over the map at all times.
+- **Cells.** The map is a grid of Web Mercator cells, 256 to 512 design pixels wide. Each cell is rasterised once, at
+  the device's pixel size, into a bitmap; panning and pinching only move and scale bitmaps, so gestures stay smooth.
+  Downloading, decoding and rasterising run on background threads and wake the UI when something is ready.
+- **Caches.** Rasterised cells (96 MB) and decoded tiles (160) in memory; the raw tiles in the app's cache directory
+  (`storage::AppDir::cache()`, under `maps/tiles/`, 160 MB, the oldest are pruned at start-up, a tile older than a week
+  is fetched again and the old copy is used when the network is down). A tile that cannot be fetched is replaced by the
+  nearest coarser one (up to three zoom levels), and while a cell is loading the map shows coarser or finer cells.
+- **Zoom.** 2 to 17. The vector tiles stop at zoom 14: deeper views enlarge a part of a zoom-14 tile.
+- **Tests and screenshots** never call a tile server: the store takes a provider (`tiles::TileProvider`), and the tests
+  and the `preview` feature plug in a fixture tile of Paris.
+
 ## Not here yet
 
-- **Live map tiles.** The map is still the themed snapshot of Paris, panned and zoomed within its captured region. The
-  shared engine already decodes and styles the vector tiles (`kubuno-maps-core`: `mvt`, `style`); what is missing is the
-  tile fetch and a tiny-skia canvas for it. The Satellite and Relief base maps of the layers panel depend on it too.
+- **Satellite and Relief base maps.** They are raster sources of third parties, not provided by the Maps server; the layers
+  panel shows them as unavailable.
 - **Device location.** The shared mobile platform has no location service, so there is no "my position": directions
   start from where the map was looking, and the navigation advances on a timer. It needs a platform service in the
   core (`kubuno-mobile-platform`), then a locate button and real guidance.

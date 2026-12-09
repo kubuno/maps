@@ -9,7 +9,7 @@
 //! This module is the view-model: it holds the app state on the UI thread, runs the real Maps server calls off it
 //! (`net`), and publishes the state to the data-bound screens. The flow mirrors the retired Kotlin `MapsViewModel`:
 //! search (`/geocode/search`), a selected place, directions (`/routes`, OSRM), a simulated turn-by-turn navigation,
-//! and the account's saved places (`/places`). Live vector tiles are not here - the map stays the themed snapshot.
+//! and the account's saved places (`/places`). The map is live: vector tiles drawn with the shared style (`tiles`, `raster`).
 // Clippy on the Android target wrongly reports the (already `const`) thread-local initializers as non-const.
 #![allow(clippy::missing_const_for_thread_local)]
 
@@ -17,12 +17,14 @@ mod cache;
 mod controls;
 mod explore;
 mod net;
+pub mod raster;
 #[cfg(feature = "preview")]
 pub mod preview;
 mod share;
 #[cfg(test)]
 #[allow(dead_code)]
 mod testing;
+pub mod tiles;
 mod tracks;
 
 pub use controls::elevation::ElevationChart;
@@ -251,6 +253,9 @@ fn publish() {
     if screen() == Screen::SignIn {
         return;
     }
+    // The saved places are pins on the map (shown on the screens without a route).
+    let saved_pins: Vec<(f64, f64)> = STATE.with(|s| s.borrow().saved.iter().map(Place::lnglat).collect());
+    map_view::set_saved(saved_pins);
     let scope = STATE.with(|s| {
         let s = s.borrow();
         let sel = s.selected.as_ref();
@@ -402,6 +407,8 @@ fn on_event(ev: &TapEvent) {
         "clear_history" => clear_history(),
         "open_library" => open_library(),
         "open_layers" => set_screen(Screen::Layers),
+        // « Plan » is the one basemap on offer (the live vector map): choosing it just closes the panel.
+        "pick_plan" => go_home(),
         "close" => go_home(),
         "hold_map" => hold_map(ev.x, ev.y),
         "start_directions" => start_directions(),
@@ -833,16 +840,14 @@ fn select_route(item: Option<usize>) {
     }
 }
 
-/// Draw the selected route's geometry on the map and centre the map on its middle point.
+/// Draw the selected route's geometry on the map and frame it.
 fn draw_selected_route() {
     let geometry = STATE.with(|s| {
         let s = s.borrow();
         s.routes.get(s.route_sel).map(|r| r.geometry.clone())
     });
     if let Some(geometry) = geometry {
-        if let Some(&mid) = geometry.get(geometry.len() / 2) {
-            map_view::focus(mid.0, mid.1);
-        }
+        map_view::fit(&geometry);
         map_view::set_route(geometry);
     }
 }
@@ -1068,7 +1073,7 @@ fn begin_sign_in() {
         s.history.clear();
         s.track = None;
     });
-    map_view::clear();
+    map_view::clear_all();
     set_screen(Screen::SignIn);
     kubuno_mobile_signin::start("Kubuno Maps", signed_in);
 }
@@ -1137,7 +1142,7 @@ fn sign_out() {
 /// Register the host controls only (the preview scenes need them without opening a session).
 #[cfg(feature = "preview")]
 pub(crate) fn register_host_control_for_preview() {
-    register_host_control("MapView", MapView::default());
+    register_host_control("MapView", preview::map());
     register_host_control("ElevationChart", ElevationChart);
 }
 
@@ -1191,6 +1196,66 @@ mod tests {
         // Mid-screen sits on the map (the themed basemap snapshot), not on a flat white page.
         let p = pm.pixel(540, 1000).expect("pixel");
         assert!(!(p.red() == 0xff && p.green() == 0xff && p.blue() == 0xff), "the map is painted behind the overlays");
+    }
+
+    /// The longest horizontal run of pixels of exactly `rgb` in `pm`.
+    fn longest_run(pm: &kubuno_mobile_render::tiny_skia::Pixmap, rgb: [u8; 3]) -> usize {
+        let w = pm.width() as usize;
+        let (mut best, mut run) = (0, 0);
+        for (i, px) in pm.data().as_chunks::<4>().0.iter().enumerate() {
+            if i % w == 0 {
+                run = 0;
+            }
+            if px[..3] == rgb && px[3] == 0xff {
+                run += 1;
+                best = best.max(run);
+            } else {
+                run = 0;
+            }
+        }
+        best
+    }
+
+    #[test]
+    fn the_active_library_tab_shows_its_underline_bar() {
+        reset();
+        for tab in [Tab::Places, Tab::Tracks] {
+            STATE.with(|s| {
+                let mut s = s.borrow_mut();
+                s.screen = Screen::Library;
+                s.library_tab = tab;
+            });
+            publish();
+            let pm = render_view(LIBRARY, 1080, 2340, None, None).expect("render");
+            // The bar is as wide as its tab (half the sheet): a long run of the accent colour. (It used to collapse to
+            // nothing because the tab centred its children, giving the bar no width.)
+            let run = longest_run(&pm, [0x1a, 0x73, 0xe8]);
+            assert!(run >= 400, "{tab:?}: the active tab's bar is {run} px wide");
+        }
+    }
+
+    #[test]
+    fn no_screen_uses_the_navigation_icon_the_renderer_cannot_draw() {
+        // The renderer's `Navigation` outline is malformed and draws nothing: the white arrow in the blue circle of a
+        // route alternative (and on the start buttons) vanished. The screens use icons that draw.
+        for src in VIEWS {
+            assert!(!src.contains("Name=\"Navigation\""), "a view still uses the Navigation icon");
+        }
+    }
+
+    #[test]
+    fn the_layers_panel_offers_the_plan_and_leaves_the_unavailable_basemaps_inert() {
+        setup_controls_only();
+        let hits = kubuno_mobile_render::view_hits(LAYERS, 1080, 2340, None, None);
+        let mut handlers: Vec<String> = hits.iter().flat_map(|h| h.events.iter().map(|(_, f)| f.clone())).collect();
+        handlers.sort();
+        handlers.dedup();
+        assert_eq!(handlers, ["close", "pick_plan"], "the plan and the close button react; satellite and relief do not");
+        assert!(LAYERS.contains("Indisponible"));
+        reset();
+        STATE.with(|s| s.borrow_mut().screen = Screen::Layers);
+        on_event(&TapEvent { name: None, handler: "pick_plan".into(), x: 0.0, y: 0.0, text: None, key: None, item: None });
+        assert_eq!(screen(), Screen::Home, "choosing the plan closes the panel");
     }
 
     #[test]

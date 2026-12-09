@@ -40,7 +40,10 @@ fn main() {
     std::fs::create_dir_all(&out).expect("create out dir");
     for scene in preview::SCENES {
         preview::scene(scene);
-        let pm = render_view(view_of(scene), 1080, 2340, Some(&font), None).expect("render");
+        // The map loads its tiles in the background: render until it has them all, then keep that frame.
+        let mut last = None;
+        preview::settle(|| last = render_view(view_of(scene), 1080, 2340, Some(&font), None));
+        let pm = last.expect("render");
         let path = out.join(format!("{prefix}-{scene}.png"));
         pm.save_png(&path).expect("save png");
         println!("{}", path.display());

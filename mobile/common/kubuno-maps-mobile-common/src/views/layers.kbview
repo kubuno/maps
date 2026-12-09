@@ -1,26 +1,34 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  Maps · Layers - the base-map picker expanded (LayersButton.kt): the layers button with its popup panel
-  (Plan / Satellite / Relief; Plan selected). Light theme, logical px. Map is a native control (placeholder).
+  Maps · Layers - the base-map picker expanded (LayersButton.kt): the layers button with its popup panel.
+  "Plan" is the live vector basemap (selected; tapping it closes the panel). "Satellite" and "Relief" are raster
+  basemaps the Maps server does not provide to the mobile app, so they are shown disabled (greyed, no handler) with
+  a short note. Light theme, logical px. The map behind is the live MapView.
 -->
 <Panel xmlns="https://kubuno.com/views" xmlns:x="https://kubuno.com/views/x"
        Layout="Dock" BackColor="#E6EAE3">
 
-  <Stack Dock="Bottom" Direction="LeftToRight" Padding="16, 0, 16, 16">
+  <Stack Dock="Bottom" Direction="LeftToRight" Padding="16, 0, 16, 44">
     <Stack Gap="8">
       <!-- Popup panel -->
-      <Stack BackColor="#FFFFFF" CornerRadius="12" Elevation="Md" Padding="4, 4, 4, 4" CrossAlign="Stretch" Gap="2" Width="180">
-        <Stack Direction="LeftToRight" CrossAlign="Center" Gap="12" BackColor="#D3E3FD" CornerRadius="8" Padding="12, 10, 12, 10">
+      <Stack BackColor="#FFFFFF" CornerRadius="12" Elevation="Md" Padding="4, 4, 4, 4" CrossAlign="Stretch" Gap="2" Width="220">
+        <Stack x:Name="layer_plan" OnClick="pick_plan" Direction="LeftToRight" CrossAlign="Center" Gap="12" BackColor="#D3E3FD" CornerRadius="8" Padding="12, 10, 12, 10">
           <Icon Name="Map" Size="20" ForeColor="#1A73E8"/>
           <Label Text="Plan" Role="Body" FontWeight="SemiBold" ForeColor="#1A73E8"/>
         </Stack>
         <Stack Direction="LeftToRight" CrossAlign="Center" Gap="12" Padding="12, 10, 12, 10">
-          <Icon Name="Satellite" Size="20" ForeColor="#5F6368"/>
-          <Label Text="Satellite" Role="Body" ForeColor="#202124"/>
+          <Icon Name="Satellite" Size="20" ForeColor="#BDC1C6"/>
+          <Stack Stack.Fill="true" Gap="0">
+            <Label Text="Satellite" Role="Body" ForeColor="#9AA0A6"/>
+            <Label Text="Indisponible" Role="Meta" ForeColor="#9AA0A6"/>
+          </Stack>
         </Stack>
         <Stack Direction="LeftToRight" CrossAlign="Center" Gap="12" Padding="12, 10, 12, 10">
-          <Icon Name="Mountain" Size="20" ForeColor="#5F6368"/>
-          <Label Text="Relief" Role="Body" ForeColor="#202124"/>
+          <Icon Name="Mountain" Size="20" ForeColor="#BDC1C6"/>
+          <Stack Stack.Fill="true" Gap="0">
+            <Label Text="Relief" Role="Body" ForeColor="#9AA0A6"/>
+            <Label Text="Indisponible" Role="Meta" ForeColor="#9AA0A6"/>
+          </Stack>
         </Stack>
       </Stack>
       <!-- Layers button -->

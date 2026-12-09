@@ -10,10 +10,13 @@ number at release time, and CI publishes that section as the GitHub Release note
 ## [Unreleased]
 
 ### Fixed
+- Mobile app: the white arrow in the blue circle of a route alternative (and on the « Démarrer » and « Itinéraire » buttons) now shows; it used the renderer's `Navigation` outline, which draws nothing, so the screens use the `Route` and `CornerUpRight` icons instead.
+- Mobile app: the underline bar under the active « Lieux » / « Traces » tab of the library now shows; the tab centred its children, which gave the bar no width.
 - Desktop: Building a desktop `.rsproj` with MSBuild / Visual Studio on Windows no longer fails with an output filename collision: a `desktop/Directory.Build.props` passes `--exclude` to the workspace-wide cargo build so the Linux and macOS entry points, which share the Windows binary name, are not compiled there.
 - Mobile app: the Android build now passes `cargo clippy -D warnings` (a false-positive thread-local lint on the Android target is silenced), and the lock file follows the shared mobile crates.
 
 ### Added
+- **Mobile app: a live map.** The map is no longer a static snapshot of Paris: it draws the OpenFreeMap vector tiles, styled with the shared engine (`kubuno-maps-core`, the Kubuno theme) and rasterised with tiny-skia at the device's pixel size, with place names placed without overlaps and the data credit always visible. Drag to pan, pinch to zoom (zoom 2 to 17; tiles over-zoom beyond 14). Tiles are fetched in the background, kept in memory (rasterised cells and decoded tiles, both bounded) and in the app's cache directory (bounded, oldest pruned), so visited areas open offline; while a tile is missing the map shows the coarser or finer cells it has. The route, the selected place's pin, the GPX track (now violet, with start and end markers) and the account's saved places are drawn over it; a place, a route or a track brings the camera to it (zoomed in, or framed). The layers panel's « Plan » is the live map; « Satellite » and « Relief » are shown as unavailable, as the Maps server does not provide them to the app.
 - **Mobile app: the rest of the Android app's features.** Explore chips (restaurants, cafes, fuel, pharmacies and more) list the
   places of a category nearest first around the map centre; the search screen shows your recent searches (with a button to
   clear them) and they are kept for offline. Holding a finger on the map asks what is there and opens its card. The place

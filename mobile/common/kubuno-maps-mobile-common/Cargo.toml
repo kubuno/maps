@@ -17,6 +17,9 @@ kubuno-mobile-signin  = { workspace = true }
 # The platform services: private storage (the offline cache), clipboard, share sheet, file picker (GPX import).
 kubuno-mobile-platform = { workspace = true }
 log                   = "0.4"
+# The live map's tile download (OpenFreeMap vector tiles): same version and features (rustls, no OpenSSL) as the account
+# crate's API client, so the lockfile gains no new package.
+reqwest              = { version = "0.12", default-features = false, features = ["rustls-tls", "http2"] }
 # The module's shared engine (../../../common/core): the Web Mercator projection the map draws with, and the
 # shared distance / duration formatters and geodesic maths the view-model reuses.
 kubuno-maps-core     = { workspace = true }

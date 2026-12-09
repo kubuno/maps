@@ -1097,6 +1097,7 @@ dependencies = [
  "kubuno-mobile-render",
  "kubuno-mobile-signin",
  "log",
+ "reqwest",
  "serde",
  "serde_json",
  "tiny-skia 0.11.4",
