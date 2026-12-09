@@ -39,6 +39,7 @@ number at release time, and CI publishes that section as the GitHub Release note
   third-party CDN at runtime (no external dependency, no CORS), and the solar-system view now builds every body (the
   Sun, the planets and the moons) from the shared sphere model file instead of a geometry rebuilt in code - so the
   same model files are the single source of truth on the web and the native desktop renderer.
+- **Desktop: emoji in colour.** Desktop app built on kubuno-desktop 0.1.8-alpha: emoji are drawn in colour.
 
 ### Added
 - **Desktop app: the live map, drawn natively.** The Windows app now shows the real Kubuno basemap - the same
