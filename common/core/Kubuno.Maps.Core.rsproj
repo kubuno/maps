@@ -1,4 +1,4 @@
-<Project Sdk="Kubuno.Rust.Sdk/1.1.1">
+<Project Sdk="Kubuno.Rust.Sdk/1.1.2">
 
   <!-- The shared core of every Maps client (common/core): kubuno-maps-core, sans-IO - the Web Mercator tile
        math, the geodesic geometry, the basemap/overlay catalogue, the theme palette and the formatters. This
