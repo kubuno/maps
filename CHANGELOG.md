@@ -14,6 +14,7 @@ number at release time, and CI publishes that section as the GitHub Release note
 
 ### Changed
 - Desktop: build on kubuno-desktop 0.1.11-alpha (on macOS the traffic lights are centred in the title band and the application menu is named after the app). The Windows app's library crate was replaced by `kubuno-maps-desktop-ui`; the Windows executable keeps only its clock and manifest. Behaviour on Windows is unchanged.
+- The desktop apps build on the Kubuno desktop framework 0.1.12-alpha: colour emoji on macOS and Linux, and an emoji no longer makes its line taller.
 - `DESKTOP-CONVERSION.md` is now a status document for the native apps (Windows desktop and mobile): what is done and what remains.
 - Visual Studio web projects (`.esproj`) now reference `Kubuno.Web.Sdk` 1.0.2, the version shipped with the Kubuno Visual Studio extension, which removes the MSB4240 conflicting-version warning when building a solution.
 - Rust projects now build with `Kubuno.Rust.Sdk` 1.1.2, which fixes the workspace build arguments being passed to cargo as a single argument.
