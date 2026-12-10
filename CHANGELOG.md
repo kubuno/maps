@@ -9,6 +9,10 @@ number at release time, and CI publishes that section as the GitHub Release note
 
 ## [Unreleased]
 
+### Changed
+
+- Desktop entry points on Linux and macOS: documentation updated, the framework's system services (dialogs, notifications, clipboard) are available from `kubuno-desktop` 0.1.13-alpha.
+
 ## [0.1.10] - 2026-12-10
 
 ### Added

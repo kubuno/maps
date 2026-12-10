@@ -5,8 +5,8 @@
 //!
 //! `kubuno-maps-desktop [--dark] [--culture fr|en] [--sample] [--text]`
 //!
-//! Not available here yet (they arrive with the platform services, PORTABLE-DESKTOP.md M5): the system file
-//! dialogs and the notification balloons.
+//! The framework's system services (file dialogs, notifications, clipboard) are available to it; the app itself
+//! uses none yet.
 
 #[cfg(unix)]
 use kubuno_maps_desktop_common::{app, platform::Platform};
