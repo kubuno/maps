@@ -5,3 +5,4 @@ pub mod place_service;
 pub mod overpass_service;
 pub mod geoip_service;
 pub mod cosmos_service;
+pub mod demo;

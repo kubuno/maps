@@ -138,6 +138,8 @@ async fn config_handler(
         "enable_overpass":       cfg.enable_overpass,
         // Whether the "share this sketch" control may offer to publish a link.
         "allow_sketch_sharing":  cfg.sketch_sharing.allows_new_link(),
+        // Public demo: sample data only, nothing user-supplied is fetched.
+        "demo":                  state.settings.demo_mode,
     }))
 }
 

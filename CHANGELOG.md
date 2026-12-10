@@ -9,6 +9,10 @@ number at release time, and CI publishes that section as the GitHub Release note
 
 ## [Unreleased]
 
+### Added
+
+- **Demo mode** (`KUBUNO_DEMO_MODE=1`, set by the core on a public demo). Maps only talks to the public tile, geocoding, routing and POI providers configured by the administrator, never to an address typed by a user, so nothing is disabled; each user gets, on first access, a "Paris sample" collection with a few saved places. `GET /config` reports `demo`.
+
 ### Changed
 
 - Desktop entry points on Linux and macOS: documentation updated, the framework's system services (dialogs, notifications, clipboard) are available from `kubuno-desktop` 0.1.13-alpha.

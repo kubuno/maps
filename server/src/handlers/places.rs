@@ -26,6 +26,7 @@ pub async fn list(
     Extension(user): Extension<MapsUser>,
     Query(q): Query<ListQuery>,
 ) -> Result<Json<Value>> {
+    crate::services::demo::ensure_seed(&state, user.id).await;
     let places: Vec<crate::models::place::SavedPlace> =
         place_service::list_places(&state.db, user.id, q.collection_id).await?;
     Ok(Json(json!({ "places": places })))
@@ -107,6 +108,7 @@ pub async fn list_collections(
     State(state): State<AppState>,
     Extension(user): Extension<MapsUser>,
 ) -> Result<Json<Value>> {
+    crate::services::demo::ensure_seed(&state, user.id).await;
     let collections: Vec<crate::models::place::PlaceCollection> =
         place_service::list_collections(&state.db, user.id).await?;
     Ok(Json(json!({ "collections": collections })))
