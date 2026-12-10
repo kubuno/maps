@@ -6,10 +6,12 @@
 // A GUI application: no console window, in Debug too.
 #![windows_subsystem = "windows"]
 
+mod platform;
+
 fn main() {
     let code = kubuno_maps_desktop_common::app::run(
-        kubuno_maps_desktop::platform::platform(),
-        &kubuno_maps_desktop::WindowsUi,
+        platform::platform(),
+        &kubuno_maps_desktop_ui::WindowUi,
     );
     std::process::exit(code);
 }

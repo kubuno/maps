@@ -1487,8 +1487,8 @@ dependencies = [
 
 [[package]]
 name = "kubuno-desktop"
-version = "0.1.10-alpha"
-source = "git+https://github.com/kubuno/core?tag=desktop-v0.1.10-alpha#00e62ea1a2a1fcf8b87885e4fcb03c422410593f"
+version = "0.1.11-alpha"
+source = "git+https://github.com/kubuno/core?tag=desktop-v0.1.11-alpha#2eea5b2449b3d827f2eba0b926255bce51db78c1"
 dependencies = [
  "kubuno-desktop-app-storage-components",
  "kubuno-desktop-controls",
@@ -1506,8 +1506,8 @@ dependencies = [
 
 [[package]]
 name = "kubuno-desktop-account"
-version = "0.1.10-alpha"
-source = "git+https://github.com/kubuno/core?tag=desktop-v0.1.10-alpha#00e62ea1a2a1fcf8b87885e4fcb03c422410593f"
+version = "0.1.11-alpha"
+source = "git+https://github.com/kubuno/core?tag=desktop-v0.1.11-alpha#2eea5b2449b3d827f2eba0b926255bce51db78c1"
 dependencies = [
  "async-trait",
  "hex",
@@ -1527,8 +1527,8 @@ dependencies = [
 
 [[package]]
 name = "kubuno-desktop-api-client"
-version = "0.1.10-alpha"
-source = "git+https://github.com/kubuno/core?tag=desktop-v0.1.10-alpha#00e62ea1a2a1fcf8b87885e4fcb03c422410593f"
+version = "0.1.11-alpha"
+source = "git+https://github.com/kubuno/core?tag=desktop-v0.1.11-alpha#2eea5b2449b3d827f2eba0b926255bce51db78c1"
 dependencies = [
  "async-trait",
  "getrandom 0.2.17",
@@ -1545,8 +1545,8 @@ dependencies = [
 
 [[package]]
 name = "kubuno-desktop-app-storage"
-version = "0.1.10-alpha"
-source = "git+https://github.com/kubuno/core?tag=desktop-v0.1.10-alpha#00e62ea1a2a1fcf8b87885e4fcb03c422410593f"
+version = "0.1.11-alpha"
+source = "git+https://github.com/kubuno/core?tag=desktop-v0.1.11-alpha#2eea5b2449b3d827f2eba0b926255bce51db78c1"
 dependencies = [
  "hex",
  "kubuno-desktop-secrets",
@@ -1560,8 +1560,8 @@ dependencies = [
 
 [[package]]
 name = "kubuno-desktop-app-storage-components"
-version = "0.1.10-alpha"
-source = "git+https://github.com/kubuno/core?tag=desktop-v0.1.10-alpha#00e62ea1a2a1fcf8b87885e4fcb03c422410593f"
+version = "0.1.11-alpha"
+source = "git+https://github.com/kubuno/core?tag=desktop-v0.1.11-alpha#2eea5b2449b3d827f2eba0b926255bce51db78c1"
 dependencies = [
  "kubuno-desktop-app-storage",
  "kubuno-desktop-resources-model",
@@ -1572,8 +1572,8 @@ dependencies = [
 
 [[package]]
 name = "kubuno-desktop-controls"
-version = "0.1.10-alpha"
-source = "git+https://github.com/kubuno/core?tag=desktop-v0.1.10-alpha#00e62ea1a2a1fcf8b87885e4fcb03c422410593f"
+version = "0.1.11-alpha"
+source = "git+https://github.com/kubuno/core?tag=desktop-v0.1.11-alpha#2eea5b2449b3d827f2eba0b926255bce51db78c1"
 dependencies = [
  "accesskit",
  "accesskit_windows",
@@ -1590,13 +1590,13 @@ dependencies = [
 
 [[package]]
 name = "kubuno-desktop-fonts"
-version = "0.1.10-alpha"
-source = "git+https://github.com/kubuno/core?tag=desktop-v0.1.10-alpha#00e62ea1a2a1fcf8b87885e4fcb03c422410593f"
+version = "0.1.11-alpha"
+source = "git+https://github.com/kubuno/core?tag=desktop-v0.1.11-alpha#2eea5b2449b3d827f2eba0b926255bce51db78c1"
 
 [[package]]
 name = "kubuno-desktop-gfx"
-version = "0.1.10-alpha"
-source = "git+https://github.com/kubuno/core?tag=desktop-v0.1.10-alpha#00e62ea1a2a1fcf8b87885e4fcb03c422410593f"
+version = "0.1.11-alpha"
+source = "git+https://github.com/kubuno/core?tag=desktop-v0.1.11-alpha#2eea5b2449b3d827f2eba0b926255bce51db78c1"
 dependencies = [
  "kurbo",
  "windows",
@@ -1604,8 +1604,8 @@ dependencies = [
 
 [[package]]
 name = "kubuno-desktop-platform"
-version = "0.1.10-alpha"
-source = "git+https://github.com/kubuno/core?tag=desktop-v0.1.10-alpha#00e62ea1a2a1fcf8b87885e4fcb03c422410593f"
+version = "0.1.11-alpha"
+source = "git+https://github.com/kubuno/core?tag=desktop-v0.1.11-alpha#2eea5b2449b3d827f2eba0b926255bce51db78c1"
 dependencies = [
  "dispatch2",
  "libc",
@@ -1627,8 +1627,8 @@ dependencies = [
 
 [[package]]
 name = "kubuno-desktop-print"
-version = "0.1.10-alpha"
-source = "git+https://github.com/kubuno/core?tag=desktop-v0.1.10-alpha#00e62ea1a2a1fcf8b87885e4fcb03c422410593f"
+version = "0.1.11-alpha"
+source = "git+https://github.com/kubuno/core?tag=desktop-v0.1.11-alpha#2eea5b2449b3d827f2eba0b926255bce51db78c1"
 dependencies = [
  "kubuno-desktop-controls",
  "kubuno-desktop-gfx",
@@ -1645,8 +1645,8 @@ dependencies = [
 
 [[package]]
 name = "kubuno-desktop-raster"
-version = "0.1.10-alpha"
-source = "git+https://github.com/kubuno/core?tag=desktop-v0.1.10-alpha#00e62ea1a2a1fcf8b87885e4fcb03c422410593f"
+version = "0.1.11-alpha"
+source = "git+https://github.com/kubuno/core?tag=desktop-v0.1.11-alpha#2eea5b2449b3d827f2eba0b926255bce51db78c1"
 dependencies = [
  "kubuno-desktop-fonts",
  "kubuno-desktop-gfx",
@@ -1663,8 +1663,8 @@ dependencies = [
 
 [[package]]
 name = "kubuno-desktop-resources"
-version = "0.1.10-alpha"
-source = "git+https://github.com/kubuno/core?tag=desktop-v0.1.10-alpha#00e62ea1a2a1fcf8b87885e4fcb03c422410593f"
+version = "0.1.11-alpha"
+source = "git+https://github.com/kubuno/core?tag=desktop-v0.1.11-alpha#2eea5b2449b3d827f2eba0b926255bce51db78c1"
 dependencies = [
  "kubuno-desktop-resources-macros",
  "kubuno-desktop-resources-model",
@@ -1675,8 +1675,8 @@ dependencies = [
 
 [[package]]
 name = "kubuno-desktop-resources-macros"
-version = "0.1.10-alpha"
-source = "git+https://github.com/kubuno/core?tag=desktop-v0.1.10-alpha#00e62ea1a2a1fcf8b87885e4fcb03c422410593f"
+version = "0.1.11-alpha"
+source = "git+https://github.com/kubuno/core?tag=desktop-v0.1.11-alpha#2eea5b2449b3d827f2eba0b926255bce51db78c1"
 dependencies = [
  "kubuno-desktop-resources-model",
  "proc-macro2",
@@ -1686,16 +1686,16 @@ dependencies = [
 
 [[package]]
 name = "kubuno-desktop-resources-model"
-version = "0.1.10-alpha"
-source = "git+https://github.com/kubuno/core?tag=desktop-v0.1.10-alpha#00e62ea1a2a1fcf8b87885e4fcb03c422410593f"
+version = "0.1.11-alpha"
+source = "git+https://github.com/kubuno/core?tag=desktop-v0.1.11-alpha#2eea5b2449b3d827f2eba0b926255bce51db78c1"
 dependencies = [
  "base64 0.22.1",
 ]
 
 [[package]]
 name = "kubuno-desktop-secrets"
-version = "0.1.10-alpha"
-source = "git+https://github.com/kubuno/core?tag=desktop-v0.1.10-alpha#00e62ea1a2a1fcf8b87885e4fcb03c422410593f"
+version = "0.1.11-alpha"
+source = "git+https://github.com/kubuno/core?tag=desktop-v0.1.11-alpha#2eea5b2449b3d827f2eba0b926255bce51db78c1"
 dependencies = [
  "getrandom 0.2.17",
  "hex",
@@ -1710,8 +1710,8 @@ dependencies = [
 
 [[package]]
 name = "kubuno-desktop-single-instance"
-version = "0.1.10-alpha"
-source = "git+https://github.com/kubuno/core?tag=desktop-v0.1.10-alpha#00e62ea1a2a1fcf8b87885e4fcb03c422410593f"
+version = "0.1.11-alpha"
+source = "git+https://github.com/kubuno/core?tag=desktop-v0.1.11-alpha#2eea5b2449b3d827f2eba0b926255bce51db78c1"
 dependencies = [
  "hex",
  "libc",
@@ -1724,8 +1724,8 @@ dependencies = [
 
 [[package]]
 name = "kubuno-desktop-sync"
-version = "0.1.10-alpha"
-source = "git+https://github.com/kubuno/core?tag=desktop-v0.1.10-alpha#00e62ea1a2a1fcf8b87885e4fcb03c422410593f"
+version = "0.1.11-alpha"
+source = "git+https://github.com/kubuno/core?tag=desktop-v0.1.11-alpha#2eea5b2449b3d827f2eba0b926255bce51db78c1"
 dependencies = [
  "anyhow",
  "clap",
@@ -1747,8 +1747,8 @@ dependencies = [
 
 [[package]]
 name = "kubuno-desktop-ui"
-version = "0.1.10-alpha"
-source = "git+https://github.com/kubuno/core?tag=desktop-v0.1.10-alpha#00e62ea1a2a1fcf8b87885e4fcb03c422410593f"
+version = "0.1.11-alpha"
+source = "git+https://github.com/kubuno/core?tag=desktop-v0.1.11-alpha#2eea5b2449b3d827f2eba0b926255bce51db78c1"
 dependencies = [
  "accesskit",
  "accesskit_windows",
@@ -1767,8 +1767,8 @@ dependencies = [
 
 [[package]]
 name = "kubuno-desktop-views"
-version = "0.1.10-alpha"
-source = "git+https://github.com/kubuno/core?tag=desktop-v0.1.10-alpha#00e62ea1a2a1fcf8b87885e4fcb03c422410593f"
+version = "0.1.11-alpha"
+source = "git+https://github.com/kubuno/core?tag=desktop-v0.1.11-alpha#2eea5b2449b3d827f2eba0b926255bce51db78c1"
 dependencies = [
  "chrono",
  "kubuno-desktop-controls",
@@ -1789,8 +1789,8 @@ dependencies = [
 
 [[package]]
 name = "kubuno-desktop-views-macros"
-version = "0.1.10-alpha"
-source = "git+https://github.com/kubuno/core?tag=desktop-v0.1.10-alpha#00e62ea1a2a1fcf8b87885e4fcb03c422410593f"
+version = "0.1.11-alpha"
+source = "git+https://github.com/kubuno/core?tag=desktop-v0.1.11-alpha#2eea5b2449b3d827f2eba0b926255bce51db78c1"
 dependencies = [
  "kubuno-desktop-views-meta",
  "proc-macro2",
@@ -1800,8 +1800,8 @@ dependencies = [
 
 [[package]]
 name = "kubuno-desktop-views-meta"
-version = "0.1.10-alpha"
-source = "git+https://github.com/kubuno/core?tag=desktop-v0.1.10-alpha#00e62ea1a2a1fcf8b87885e4fcb03c422410593f"
+version = "0.1.11-alpha"
+source = "git+https://github.com/kubuno/core?tag=desktop-v0.1.11-alpha#2eea5b2449b3d827f2eba0b926255bce51db78c1"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -1810,8 +1810,8 @@ dependencies = [
 
 [[package]]
 name = "kubuno-desktop-views-model"
-version = "0.1.10-alpha"
-source = "git+https://github.com/kubuno/core?tag=desktop-v0.1.10-alpha#00e62ea1a2a1fcf8b87885e4fcb03c422410593f"
+version = "0.1.11-alpha"
+source = "git+https://github.com/kubuno/core?tag=desktop-v0.1.11-alpha#2eea5b2449b3d827f2eba0b926255bce51db78c1"
 dependencies = [
  "serde",
  "serde_json",
@@ -1819,8 +1819,8 @@ dependencies = [
 
 [[package]]
 name = "kubuno-desktop-views-syntax"
-version = "0.1.10-alpha"
-source = "git+https://github.com/kubuno/core?tag=desktop-v0.1.10-alpha#00e62ea1a2a1fcf8b87885e4fcb03c422410593f"
+version = "0.1.11-alpha"
+source = "git+https://github.com/kubuno/core?tag=desktop-v0.1.11-alpha#2eea5b2449b3d827f2eba0b926255bce51db78c1"
 dependencies = [
  "kubuno-desktop-views-model",
  "rowan",
@@ -1829,7 +1829,7 @@ dependencies = [
 [[package]]
 name = "kubuno-drive-desktop-app-controls"
 version = "0.1.0"
-source = "git+https://github.com/kubuno/core?tag=desktop-v0.1.10-alpha#00e62ea1a2a1fcf8b87885e4fcb03c422410593f"
+source = "git+https://github.com/kubuno/core?tag=desktop-v0.1.11-alpha#2eea5b2449b3d827f2eba0b926255bce51db78c1"
 dependencies = [
  "kubuno-desktop-fonts",
  "kubuno-desktop-gfx",
@@ -1845,7 +1845,7 @@ dependencies = [
 [[package]]
 name = "kubuno-drive-desktop-shared"
 version = "0.1.0"
-source = "git+https://github.com/kubuno/core?tag=desktop-v0.1.10-alpha#00e62ea1a2a1fcf8b87885e4fcb03c422410593f"
+source = "git+https://github.com/kubuno/core?tag=desktop-v0.1.11-alpha#2eea5b2449b3d827f2eba0b926255bce51db78c1"
 dependencies = [
  "chrono",
  "crc32fast",
@@ -1872,10 +1872,8 @@ name = "kubuno-maps-desktop"
 version = "0.1.0"
 dependencies = [
  "embed-manifest",
- "kubuno-desktop",
- "kubuno-maps-core",
  "kubuno-maps-desktop-common",
- "tracing",
+ "kubuno-maps-desktop-ui",
  "windows",
 ]
 
@@ -1885,6 +1883,7 @@ version = "0.1.0"
 dependencies = [
  "kubuno-desktop-sync",
  "kubuno-maps-core",
+ "libc",
  "reqwest",
  "serde",
  "serde_json",
@@ -1896,6 +1895,7 @@ name = "kubuno-maps-desktop-linux"
 version = "0.1.0"
 dependencies = [
  "kubuno-maps-desktop-common",
+ "kubuno-maps-desktop-ui",
 ]
 
 [[package]]
@@ -1903,12 +1903,23 @@ name = "kubuno-maps-desktop-macos"
 version = "0.1.0"
 dependencies = [
  "kubuno-maps-desktop-common",
+ "kubuno-maps-desktop-ui",
+]
+
+[[package]]
+name = "kubuno-maps-desktop-ui"
+version = "0.1.0"
+dependencies = [
+ "kubuno-desktop",
+ "kubuno-maps-core",
+ "kubuno-maps-desktop-common",
+ "tracing",
 ]
 
 [[package]]
 name = "kubuno-render-core"
 version = "0.1.0"
-source = "git+https://github.com/kubuno/core?tag=desktop-v0.1.10-alpha#00e62ea1a2a1fcf8b87885e4fcb03c422410593f"
+source = "git+https://github.com/kubuno/core?tag=desktop-v0.1.11-alpha#2eea5b2449b3d827f2eba0b926255bce51db78c1"
 dependencies = [
  "rayon",
  "skrifa",

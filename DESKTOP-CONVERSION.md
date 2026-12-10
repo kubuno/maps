@@ -19,9 +19,10 @@ maps/
 ├── desktop/
 │   ├── Cargo.toml                           the desktop Cargo workspace
 │   ├── common/kubuno-maps-desktop-common/   the portable app (OS- and framework-free)
-│   ├── windows/kubuno-maps-desktop/         the Win32 front end, kubuno-maps.exe
-│   ├── linux/kubuno-maps-desktop-linux/     thin entry point (portable app, no Linux override yet)
-│   └── macos/kubuno-maps-desktop-macos/     thin entry point (portable app, no macOS override yet)
+│   ├── common/kubuno-maps-desktop-ui/       the portable window: main window, map surface, resources
+│   ├── windows/kubuno-maps-desktop/         the Windows entry point, kubuno-maps.exe
+│   ├── linux/kubuno-maps-desktop-linux/     thin entry point (the portable window, or --text)
+│   └── macos/kubuno-maps-desktop-macos/     thin entry point (the portable window, or --text)
 └── mobile/                                  the Android / iOS app (see mobile/README.md)
 ```
 
@@ -79,7 +80,7 @@ Remaining:
 - Sketch and measure tools, GPX import / tracks / elevation, offline "download this area".
 - Overlays (cycle, transit, radar), 3D terrain and globe, the cosmos view (planned on `wgpu`, never a web view),
   weather and traffic badges, the settings page.
-- Linux and macOS: only thin entry points running the portable app; no native window or OS services yet.
+- Linux and macOS: the real window runs (X11, Wayland, AppKit); the OS services (file dialogs, notifications) are not there yet.
 - Packaging and release wiring of the desktop app.
 
 ### Mobile (Android, iOS)

@@ -17,6 +17,8 @@ pub struct Options {
     pub sample: bool,
     /// Dark surface theme.
     pub dark: bool,
+    /// `--text`: the plain-text UI instead of the window (Linux and macOS entry points).
+    pub text: bool,
     /// UI culture (`"fr"` / `"en"`).
     pub culture: String,
     /// The opening map view.
@@ -28,6 +30,7 @@ impl Default for Options {
         Options {
             sample: false,
             dark: false,
+            text: false,
             culture: "fr".to_string(),
             view: MapView::default(),
         }
@@ -46,6 +49,7 @@ impl Options {
         while let Some(a) = it.next() {
             match a.as_str() {
                 "--dark" => o.dark = true,
+                "--text" => o.text = true,
                 "--culture" => {
                     if let Some(c) = it.next() {
                         o.culture = c.clone();
@@ -63,6 +67,33 @@ pub fn run(_platform: Platform, ui: &dyn UiHost) -> i32 {
     let args: Vec<String> = std::env::args().collect();
     let options = Options::from_args(&_platform, &args);
     ui.run(&options)
+}
+
+/// The user interface of the Linux and macOS entry points: the map window `W`, or the text UI with `--text` and
+/// when no display server is reachable (a headless shell), so the app always shows something.
+#[derive(Debug, Default, Clone, Copy)]
+pub struct WindowOrText<W>(pub W);
+
+impl<W: UiHost> UiHost for WindowOrText<W> {
+    fn run(&self, options: &Options) -> i32 {
+        if options.text {
+            return TextUi.run(options);
+        }
+        if !display_available() {
+            eprintln!("{PROGRAM}: no display server found (DISPLAY / WAYLAND_DISPLAY): showing the text UI (--text)");
+            return TextUi.run(options);
+        }
+        self.0.run(options)
+    }
+}
+
+/// Whether a window can be opened: always on macOS and Windows (the window server is the system); on the other
+/// Unix systems an X11 or Wayland display must be named in the environment.
+fn display_available() -> bool {
+    if cfg!(any(target_os = "macos", windows)) {
+        return true;
+    }
+    ["DISPLAY", "WAYLAND_DISPLAY"].iter().any(|v| std::env::var_os(v).is_some_and(|s| !s.is_empty()))
 }
 
 /// The portable fallback UI host: prints the opening view as text. An OS front end replaces it with a window.

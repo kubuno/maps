@@ -1,6 +1,6 @@
 [package]
 name        = "kubuno-maps-desktop-macos"
-description = "Kubuno Maps for macOS: the entry point running the app of desktop/common with the portable platform (no macOS-specific override yet)"
+description = "Kubuno Maps for macOS: the entry point running the app of desktop/common with its real window (kubuno-maps-desktop-ui, on the framework platform host), or the text UI with --text"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -14,3 +14,5 @@ path = "src/main.rs"
 [dependencies]
 # The portable app: launch options, map view state, sample data, platform extension points.
 kubuno-maps-desktop-common.workspace = true
+# The map window (views, controls, resources), the same code as on Windows.
+kubuno-maps-desktop-ui.workspace = true

@@ -8,8 +8,8 @@
 //! | Extension point | Portable default | Windows override (`desktop/windows`) |
 //! |---|---|---|
 //! | [`LaunchRules`] | `--sample` asks for the offline sample | also a Debug build under a debugger without `--live` |
-//! | [`Clock`]       | UTC from the system time | the local date, time and zone offset |
-//! | [`UiHost`]      | the view as text ([`crate::app::TextUi`]) | the Win32 window |
+//! | [`Clock`]       | UTC from the system time | the local zone offset (Linux and macOS: `UnixLocalClock`, `localtime_r`) |
+//! | [`UiHost`]      | the view as text ([`crate::app::TextUi`]) | the map window (`desktop/common/kubuno-maps-desktop-ui`, the framework host) |
 //! | [`MapSurface`]  | none (text host draws no map) | the native map surface (see `DESKTOP-CONVERSION.md`) |
 
 /// How the command line is read where a system adds its own rules.
@@ -61,6 +61,29 @@ pub struct Portable;
 impl LaunchRules for Portable {}
 impl Clock for Portable {}
 
+/// The local clock on Unix systems (Linux, macOS): the zone offset from `localtime_r`, the counterpart of the
+/// Windows override. Falls back to UTC if the C library cannot convert.
+#[cfg(unix)]
+#[derive(Debug, Default, Clone, Copy)]
+pub struct UnixLocalClock;
+
+#[cfg(unix)]
+impl Clock for UnixLocalClock {
+    fn utc_offset_minutes(&self) -> i32 {
+        let secs: libc::time_t = now_ms().div_euclid(1_000) as libc::time_t;
+        // SAFETY: `localtime_r` writes only into the zeroed `tm` we own and reads `secs` by reference; it is the
+        // re-entrant variant, safe to call from any thread.
+        let tm = unsafe {
+            let mut tm: libc::tm = std::mem::zeroed();
+            if libc::localtime_r(&secs, &mut tm).is_null() {
+                return 0;
+            }
+            tm
+        };
+        (tm.tm_gmtoff / 60) as i32
+    }
+}
+
 /// What an OS entry point hands to [`crate::app::run`]: the launch rules and the clock it overrides. The UI host
 /// is passed separately (it is not `Send + Sync`, because a native window is thread-affine).
 pub struct Platform {
@@ -68,6 +91,14 @@ pub struct Platform {
     pub name: &'static str,
     pub launch: Box<dyn LaunchRules>,
     pub clock: Box<dyn Clock>,
+}
+
+impl Platform {
+    /// The portable defaults with the OS local clock: what the Linux and macOS entry points register.
+    #[cfg(unix)]
+    pub fn unix(name: &'static str) -> Platform {
+        Platform { name, launch: Box::new(Portable), clock: Box::new(UnixLocalClock) }
+    }
 }
 
 impl Default for Platform {
