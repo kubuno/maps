@@ -234,7 +234,8 @@ export function MapsCosmos3D({
       renderer.setPixelRatio(Math.min(devicePixelRatio, 2))
       renderer.setSize(W, H)
       renderer.toneMapping = THREE.ACESFilmicToneMapping
-      renderer.toneMappingExposure = 1.1
+      renderer.toneMappingExposure = 1.0
+      renderer.outputColorSpace = THREE.SRGBColorSpace
       renderer.autoClear = true
       mount!.appendChild(renderer.domElement)
 
@@ -248,8 +249,11 @@ export function MapsCosmos3D({
       controls.maxDistance = 900
       controls.minDistance = 1.2
 
+      // The compressed system distances are artistic scene units, so a
+      // physically decaying point source needs restrained intensity here.
       scene.add(new THREE.AmbientLight(0x334466, 0.25))
-      const sunLight = new THREE.PointLight(0xfff2d8, 2600, 0, 2)
+      // The compressed system scale needs a constant light level across orbits.
+      const sunLight = new THREE.PointLight(0xfff2d8, 1.6, 0, 0)
       scene.add(sunLight)
 
       /* --------------------------------------------------- texture loader (LOD) */
@@ -353,10 +357,10 @@ export function MapsCosmos3D({
       }
       const starMat = new THREE.ShaderMaterial({
         vertexShader: `attribute float size; varying vec3 vColor;
-          void main(){ vColor = color; gl_PointSize = size; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+          void main(){ vColor = color; gl_PointSize = clamp(size, 1.0, 3.0); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
         fragmentShader: `varying vec3 vColor;
           void main(){ float d = length(gl_PointCoord - 0.5) * 2.0; float a = smoothstep(1.0, 0.0, d); gl_FragColor = vec4(vColor, a * a); }`,
-        transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, vertexColors: true,
+        transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, vertexColors: true, toneMapped: false,
       })
       api.get('/maps/cosmos/data/stars.6.json').then(r => r.data).then(cat => {
         const feats = cat.features, N = feats.length
@@ -877,7 +881,7 @@ export function MapsCosmos3D({
 
       /* ---------------------------------------------- atmospheres & rings */
       const ATMOSPHERES: Record<string, { color: number; intensity: number; h: number }> = {
-        'Vénus': { color: 0xe6c98a, intensity: 1.9, h: 1.028 }, 'Terre': { color: 0x6fa8ff, intensity: 1.00, h: 1.030 },
+        'Vénus': { color: 0xe6c98a, intensity: 1.9, h: 1.028 }, 'Terre': { color: 0x6fa8ff, intensity: 0.42, h: 1.030 },
         'Mars': { color: 0xd8a27a, intensity: 0.30, h: 1.018 }, 'Jupiter': { color: 0xd8c0a0, intensity: 0.40, h: 1.015 },
         'Saturne': { color: 0xe8d8b0, intensity: 0.35, h: 1.015 }, 'Uranus': { color: 0xa8e0e8, intensity: 0.50, h: 1.020 }, 'Neptune': { color: 0x7090ff, intensity: 0.55, h: 1.022 },
       }
@@ -890,10 +894,11 @@ export function MapsCosmos3D({
           fragmentShader: `uniform vec3 uColor; uniform float uI; uniform float uMuLimb; varying vec3 vNormal; varying vec3 vView; varying vec3 vWorldN; varying vec3 vWorldPos;
             void main(){ float mu = clamp(dot(normalize(vNormal), normalize(vView)), 0.0, 1.0);
               float a = (mu < uMuLimb) ? pow(smoothstep(0.0, uMuLimb, mu), 1.6) : exp(-(mu - uMuLimb) * 7.0);
-              float sun = clamp(dot(normalize(-vWorldPos), normalize(vWorldN)) + 0.08, 0.0, 1.0); float lit = pow(sun, 0.8);
-              vec3 V = normalize(cameraPosition - vWorldPos); float back = pow(clamp(dot(normalize(-vWorldPos), -V), 0.0, 1.0), 24.0);
-              float ringB = (mu < uMuLimb) ? pow(smoothstep(0.0, uMuLimb, mu), 1.2) : exp(-(mu - uMuLimb) * 40.0);
-              vec3 col = mix(uColor, vec3(1.0, 0.72, 0.42), back); gl_FragColor = vec4(col, (a * lit + back * ringB * 1.6) * uI); }`,
+              float sunDot = dot(normalize(-vWorldPos), normalize(vWorldN));
+              float lit = smoothstep(-0.12, 0.24, sunDot);
+              float twilight = 1.0 - smoothstep(0.02, 0.42, sunDot);
+              vec3 col = mix(uColor, vec3(1.0, 0.30, 0.12), twilight * 0.72);
+              gl_FragColor = vec4(col, a * lit * uI); }`,
           transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
         })
         const shell = new THREE.Mesh(new THREE.SphereGeometry(rad * h, 64, 32), mat); shell.renderOrder = 1; return shell
@@ -1068,10 +1073,45 @@ uniform vec3 uSunObj; uniform float uPlanetR; varying vec3 vObjPos;`)
             .replace('#include <map_fragment>', `#include <map_fragment>
 {
   vec3 d = normalize(uSunObj - vObjPos); float tStar = -dot(vObjPos, d);
-  if (tStar > 0.0) { float dPerp = sqrt(max(dot(vObjPos, vObjPos) - tStar * tStar, 0.0)); float shade = smoothstep(uPlanetR * 0.97, uPlanetR * 1.06, dPerp); diffuseColor.rgb *= 0.15 + 0.85 * shade; }
+  if (tStar > uPlanetR * 0.25) { float dPerp = sqrt(max(dot(vObjPos, vObjPos) - tStar * tStar, 0.0)); float shade = smoothstep(uPlanetR * 0.96, uPlanetR * 1.08, dPerp); diffuseColor.rgb *= 0.22 + 0.78 * shade; }
 }`)
         }
         mat.needsUpdate = true
+      }
+      function addPlanetRingShadow(mat: THREE.Material, mesh: THREE.Object3D, innerRadius: number, outerRadius: number) {
+        const sunObj = { value: new THREE.Vector3(1, 0, 0) }
+        cloudShadowUpdates.push({ mesh, vec: sunObj.value })
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const material = mat as any
+        const previous = material.onBeforeCompile
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        material.onBeforeCompile = (sh: any, webglRenderer: THREE.WebGLRenderer) => {
+          previous(sh, webglRenderer)
+          sh.uniforms.uRingSun = sunObj
+          sh.uniforms.uRingInner = { value: innerRadius }
+          sh.uniforms.uRingOuter = { value: outerRadius }
+          sh.vertexShader = sh.vertexShader
+            .replace('#include <common>', '#include <common>\nvarying vec3 vRingShadowPos;')
+            .replace('#include <begin_vertex>', '#include <begin_vertex>\nvRingShadowPos = position;')
+          sh.fragmentShader = sh.fragmentShader
+            .replace('#include <common>', '#include <common>\nuniform vec3 uRingSun; uniform float uRingInner; uniform float uRingOuter; varying vec3 vRingShadowPos;')
+            .replace('#include <map_fragment>', [
+              '#include <map_fragment>',
+              '{',
+              '  vec3 L = normalize(uRingSun);',
+              '  if (abs(L.y) > 0.025) {',
+              '    float shadowT = -vRingShadowPos.y / L.y;',
+              '    if (shadowT > 0.0) {',
+              '      vec3 hit = vRingShadowPos + L * shadowT; float ringR = length(hit.xz);',
+              '      float edge = min(ringR - uRingInner, uRingOuter - ringR);',
+              '      float ringMask = smoothstep(-0.035, 0.035, edge);',
+              '      diffuseColor.rgb *= 1.0 - 0.72 * ringMask;',
+              '    }',
+              '  }',
+              '}',
+            ].join('\n'))
+        }
+        material.needsUpdate = true
       }
       // Soft twilight terminator without moving the terminator itself.
       function softTerminator(mat: THREE.Material) {
@@ -1085,6 +1125,24 @@ uniform vec3 uSunObj; uniform float uPlanetR; varying vec3 vObjPos;`)
             sh.fragmentShader = sh.fragmentShader.replace(pat, 'float dotNL = pow( saturate( dot( geometryNormal, directLight.direction ) ), 0.72 );')
         }
         anyMat.needsUpdate = true
+      }
+      // Use the day map's blue dominance as a lightweight water mask. This
+      // keeps the Earth glossy over oceans without needing another asset.
+      function addEarthWaterSpecular(mat: THREE.MeshStandardMaterial) {
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const previous = mat.onBeforeCompile
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        mat.onBeforeCompile = (sh: any) => {
+          previous(sh, renderer)
+          sh.fragmentShader = sh.fragmentShader.replace('#include <roughnessmap_fragment>', `
+            #include <roughnessmap_fragment>
+            #ifdef USE_MAP
+              vec3 earthDaySample = texture2D(map, vMapUv).rgb;
+              float ocean = smoothstep(0.025, 0.16, earthDaySample.b - max(earthDaySample.r, earthDaySample.g) * 0.42);
+              roughnessFactor = mix(roughnessFactor, 0.18, ocean * 0.88);
+            #endif`)
+        }
+        mat.needsUpdate = true
       }
 
       /* -------------------------------------------------------- planets */
@@ -1106,7 +1164,7 @@ uniform vec3 uSunObj; uniform float uPlanetR; varying vec3 vObjPos;`)
         let material: THREE.Material
         const lodEntries: LodEntry[] = []
         if (p.earth) {
-          const m = new THREE.MeshStandardMaterial({ emissive: new THREE.Color(0xffddaa), emissiveIntensity: 0.28, roughness: 0.85, metalness: 0 })
+          const m = new THREE.MeshStandardMaterial({ emissive: new THREE.Color(0xffddaa), emissiveIntensity: 0.28, roughness: 0.82, metalness: 0 })
           lodEntries.push(lodTexture('8k_earth_daymap.jpg', {}, mapApplier(m as never, 'map')))
           lodEntries.push(lodTexture('8k_earth_nightmap.jpg', {}, mapApplier(m as never, 'emissiveMap')))
           material = m
@@ -1135,15 +1193,18 @@ uniform vec3 uSunObj; uniform float uPlanetR; varying vec3 vObjPos;`)
           mesh.add(shell.mesh)
           addCloudShadows(material as THREE.MeshStandardMaterial, covTex, mesh, 0.35, 0.03)
         } else if (p.gas && p.name !== 'Vénus') {
-          const shell = makeVolumetricShell(rad, { mode: 1, r1: 1.0, r2: 1.028, density: 7, gain: 1.6, jets: p.gas.jets, speed: p.gas.speed * 10 })
+          const saturn = p.name === 'Saturne'
+          const shell = makeVolumetricShell(rad, { mode: 1, r1: 1.0, r2: 1.028, density: saturn ? 3.5 : 7, gain: saturn ? 0.65 : 1.6, jets: p.gas.jets, speed: p.gas.speed * 10 })
           mesh.add(shell.mesh)
           lodEntries.push(lodTexture(p.map!, { wrapX: true }, t => { mapApplier(material as never, 'map')(t); shell.mat.uniforms.uMap.value = t }))
         }
 
         softTerminator(material)
+        if (p.earth) addEarthWaterSpecular(material as THREE.MeshStandardMaterial)
 
         if (p.rings) {
           const R = p.rings; const inner = rad * R.inner, outer = rad * R.outer
+          if (p.name === 'Saturne') addPlanetRingShadow(material, mesh, inner, outer)
           const geo = new THREE.RingGeometry(inner, outer, 128, 1)
           const uv = geo.attributes.uv, posA = geo.attributes.position
           for (let i = 0; i < uv.count; i++) { const x = posA.getX(i), y = posA.getY(i); uv.setXY(i, (Math.hypot(x, y) - inner) / (outer - inner), 0.5) }
@@ -1382,6 +1443,20 @@ uniform vec3 uSunObj; uniform float uPlanetR; varying vec3 vObjPos;`)
         renderer.domElement.removeEventListener('pointerup', onPointerUp)
         controls.dispose()
         labelDivs.forEach(d => d.remove())
+        const disposeSceneResources = (root: THREE.Scene) => root.traverse(object => {
+          const mesh = object as THREE.Mesh
+          if (mesh.geometry) mesh.geometry.dispose()
+          const materials = Array.isArray(mesh.material) ? mesh.material : mesh.material ? [mesh.material] : []
+          for (const mat of materials) {
+            const materialRecord = mat as THREE.Material & { [key: string]: unknown; uniforms?: Record<string, { value: unknown }> }
+            for (const value of Object.values(materialRecord)) if (value instanceof THREE.Texture) value.dispose()
+            if (materialRecord.uniforms) for (const uniform of Object.values(materialRecord.uniforms)) if (uniform.value instanceof THREE.Texture) uniform.value.dispose()
+            mat.dispose()
+          }
+        })
+        disposeSceneResources(scene)
+        disposeSceneResources(flareScene)
+        noise3DTex.dispose()
         sunCubeRT.dispose()
         renderer.dispose()
         renderer.forceContextLoss()

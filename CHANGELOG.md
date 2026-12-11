@@ -11,6 +11,8 @@ number at release time, and CI publishes that section as the GitHub Release note
 
 ### Changed
 
+- **The 3D solar system view looks more realistic.** Every planet and moon is now lit from the Sun with a soft day/night boundary; the Earth shows city lights only on its night side, a sun glint on the oceans and a thin atmosphere that turns reddish at twilight; Saturn casts its shadow on its rings and the rings on the planet; stars keep a steady size.
+
 - **The mobile app's internals are reorganised per screen, with no visible change.** The Android and iOS app code is split into one module per screen (home, search, place card, directions, navigation, library, account), plus the app state, the data publishing and the event routing, and its tests moved with their screens. The app looks and behaves exactly as before.
 
 - **The desktop app's internals are reorganised into separate views, with no visible change.** The Maps window is now composed of reusable parts (the search toolbar, the layers panel and the places panel), each with its own layout and code, around the map; the map drawing and the tile cache code are split into smaller files, and the views are covered by new automated tests. The window looks and behaves exactly as before.
