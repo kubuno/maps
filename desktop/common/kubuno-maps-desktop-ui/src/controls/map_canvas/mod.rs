@@ -13,49 +13,42 @@
 //! both, [`MapCanvas::set_markers`]), and the basemap's attribution is drawn last. While a tile downloads, an already cached ancestor stands
 //! in, scaled up, so the view is never blank. The pointer pans the map (drag) and zooms it about the pointer (wheel);
 //! the camera and the layer choice are the shared [`MapView`] the toolbar and the layers panel read and write.
+//!
+//! This module is the control itself (state, the paint sequence, the pointer input); the painting pieces are its
+//! submodules: `tiles` (the layer kinds, the tile grid, one tile's painting), `labels` (label collection and
+//! placement) and `markers` (the projection of a place and the pin).
 
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use kubuno_desktop::ui::graphics::{
-    Brush, Color, FillMode, Font, FontStyle, Graphics, GraphicsPath, Image, LineCap, LineJoin, Pen, PointF, StringFormat,
-};
+use kubuno_desktop::ui::graphics::{Brush, Color, Font, FontStyle, PointF, StringFormat};
 use kubuno_desktop::ui::{Canvas, Rect, Size};
 use kubuno_desktop::views::component::{Control, ControlCore, EventCx, PaintEventCx};
 use kubuno_desktop::views::events::{MouseButton, MouseEventArgs};
 
 use kubuno_maps_core::basemap::BaseMap;
 use kubuno_maps_core::geo::LngLat;
-use kubuno_maps_core::tiles::{mercator_x, mercator_y};
-use kubuno_maps_core::mvt::{Point, Tile};
-use kubuno_maps_core::style::{self, Label, Palette, Rgba, TileCanvas};
+use kubuno_maps_core::style::{self, Palette, Rgba};
 use kubuno_maps_desktop_common::state::MapView;
-use kubuno_maps_desktop_common::tile_store::{Source, TileData, TileKey, TileStore};
+use kubuno_maps_desktop_common::tile_store::{Source, TileData, TileStore};
 
 use crate::controls::model::Shared;
 
+mod labels;
+mod markers;
+mod tiles;
+
+use markers::{draw_pin, project};
+use tiles::{color, draw_tile, grid, Layer, LayerSpec};
+
 /// How many ancestor levels may stand in for a tile still downloading.
 const ANCESTOR_LEVELS: u8 = 5;
-/// The most labels drawn at once.
-const MAX_LABELS: usize = 160;
 /// Wheel zoom per notch, in zoom levels.
 const WHEEL_ZOOM: f64 = 0.5;
 
 /// A tile hook shared by every store: called from a worker thread when a tile arrives.
 type Notify = Arc<dyn Fn() + Send + Sync>;
-
-/// How the tiles of one layer are painted.
-#[derive(Clone, Copy)]
-enum Layer {
-    /// Vector tiles in a palette; their labels are collected.
-    Vector(&'static Palette),
-    /// Raster images.
-    Raster,
-}
-
-/// One layer of a basemap: its store key, source, whether it is offline, and how it is painted.
-type LayerSpec = (&'static str, Source, bool, Layer);
 
 /// The live map surface (see the module doc).
 #[derive(kubuno_desktop::views::component::Component, Default)]
@@ -146,142 +139,6 @@ impl MapCanvas {
     }
 }
 
-fn color(c: Rgba) -> Color {
-    Color::argb(c.a, c.r, c.g, c.b)
-}
-
-/// Paints one vector tile through the window's `Graphics`: tile-normalised geometry scaled to `size` DIP at `(ox, oy)`.
-struct D2dTile<'g, 'a> {
-    g: &'g Graphics<'a>,
-    ox: f32,
-    oy: f32,
-    size: f32,
-}
-
-impl D2dTile<'_, '_> {
-    fn pt(&self, p: Point) -> PointF {
-        PointF::new(self.ox + p[0] * self.size, self.oy + p[1] * self.size)
-    }
-
-    fn rings(&self, polygons: &[Vec<Vec<Point>>]) -> GraphicsPath {
-        let mut path = GraphicsPath::new().with_fill_mode(FillMode::Alternate);
-        for ring in polygons.iter().flatten().filter(|r| r.len() >= 3) {
-            let pts: Vec<PointF> = ring.iter().map(|&p| self.pt(p)).collect();
-            path.add_polygon(&pts);
-        }
-        path
-    }
-}
-
-impl TileCanvas for D2dTile<'_, '_> {
-    fn fill_polygons(&mut self, c: Rgba, polygons: &[Vec<Vec<Point>>]) {
-        let path = self.rings(polygons);
-        if !path.is_empty() {
-            self.g.fill_path(Brush::solid(color(c)), &path);
-        }
-    }
-
-    fn stroke_lines(&mut self, c: Rgba, width: f32, lines: &[Vec<Point>]) {
-        let mut path = GraphicsPath::new();
-        for line in lines.iter().filter(|l| l.len() >= 2) {
-            path.move_to(self.pt(line[0]));
-            for &p in &line[1..] {
-                path.line_to(self.pt(p));
-            }
-        }
-        if !path.is_empty() {
-            let pen = Pen::new(color(c), width).with_caps(LineCap::Round).with_join(LineJoin::Round);
-            self.g.draw_path(&pen, &path);
-        }
-    }
-
-    fn stroke_polygons(&mut self, c: Rgba, width: f32, polygons: &[Vec<Vec<Point>>]) {
-        let path = self.rings(polygons);
-        if !path.is_empty() {
-            self.g.draw_path(&Pen::new(color(c), width), &path);
-        }
-    }
-}
-
-/// The tiles of one source covering the view: their level, size on screen and positions, nearest the centre first.
-struct Grid {
-    z: u8,
-    ts: f32,
-    tiles: Vec<(TileKey, f32, f32)>,
-}
-
-fn grid(view: &MapView, b: Rect, source: Source) -> Grid {
-    let (w, h) = (f64::from(b.right - b.left), f64::from(b.bottom - b.top));
-    // A 256-px tile at level z+1 covers what a 512-px one does at z: pick the level shown at ≥ 1:1 (crisp), capped
-    // at the deepest the source has (deeper views over-zoom it).
-    let level = view.zoom + (512.0 / source.tile_size()).log2();
-    let z = (level.floor().max(0.0) as u8).min(source.max_zoom());
-    let n = 1i64 << z;
-    let ts = MapView::world_size(view.zoom) / n as f64;
-    let (cx, cy) = view.center_px();
-    let (left, top) = (cx - w / 2.0, cy - h / 2.0);
-    let (x0, x1) = ((left / ts).floor() as i64, ((left + w) / ts).floor() as i64);
-    let (y0, y1) = (((top / ts).floor() as i64).max(0), (((top + h) / ts).floor() as i64).min(n - 1));
-    let (mx, my) = ((x0 + x1) as f64 / 2.0, (y0 + y1) as f64 / 2.0);
-    let mut tiles: Vec<(f64, (TileKey, f32, f32))> = (y0..=y1)
-        .flat_map(|ty| (x0..=x1).map(move |tx| (tx, ty)))
-        .map(|(tx, ty)| {
-            let key = (z, tx.rem_euclid(n) as u32, ty as u32);
-            let ox = b.left + (tx as f64 * ts - left) as f32;
-            let oy = b.top + (ty as f64 * ts - top) as f32;
-            ((tx as f64 - mx).powi(2) + (ty as f64 - my).powi(2), (key, ox, oy))
-        })
-        .collect();
-    tiles.sort_by(|a, b| a.0.total_cmp(&b.0));
-    Grid { z, ts: ts as f32, tiles: tiles.into_iter().map(|t| t.1).collect() }
-}
-
-/// Draw one tile at `(ox, oy)`, `size` DIP wide; for an image, `src` is the part of it to stretch over that box.
-#[allow(clippy::too_many_arguments)]
-fn draw_tile(g: &Graphics<'_>, data: &TileData, layer: Layer, zoom: f32, ox: f32, oy: f32, size: f32, src: Option<Rect>) {
-    match (data, layer) {
-        (TileData::Vector(tile), Layer::Vector(palette)) => style::paint_tile(tile, zoom, palette, &mut D2dTile { g, ox, oy, size }),
-        (TileData::Raster(path), _) => {
-            let image = Image::from_file(path.to_string_lossy());
-            g.draw_image_with(&image, Rect::new(ox, oy, ox + size, oy + size), src, 1.0);
-        }
-        _ => {}
-    }
-}
-
-/// Where a place is on screen (the nearest copy of the world), if inside the view (with a margin for the markers).
-fn project(view: &MapView, b: Rect, p: LngLat) -> Option<(f32, f32)> {
-    let ws = MapView::world_size(view.zoom);
-    let (cx, cy) = view.center_px();
-    let mut dx = mercator_x(p[0]) * ws - cx;
-    dx -= (dx / ws).round() * ws;
-    let dy = mercator_y(p[1]) * ws - cy;
-    let x = (b.left + b.right) / 2.0 + dx as f32;
-    let y = (b.top + b.bottom) / 2.0 + dy as f32;
-    let m = 40.0;
-    (x > b.left - m && x < b.right + m && y > b.top - m && y < b.bottom + m).then_some((x, y))
-}
-
-/// The pin of the picked place, its tip at `(x, y)`: a red drop with a white heart and a soft shadow.
-fn draw_pin(g: &Graphics<'_>, x: f32, y: f32) {
-    let r = 11.0;
-    let cy = y - 26.0;
-    g.fill_ellipse(Brush::solid(Color::argb(0x40, 0, 0, 0)), Rect::new(x - 6.0, y - 2.5, x + 6.0, y + 2.5));
-    let mut drop = GraphicsPath::new();
-    drop.add_polygon(&[PointF::new(x - r * 0.82, cy + r * 0.58), PointF::new(x, y), PointF::new(x + r * 0.82, cy + r * 0.58)]);
-    let red = Brush::solid(Color::rgb(0xd9, 0x30, 0x25));
-    g.fill_path(red.clone(), &drop);
-    g.fill_ellipse(red, Rect::new(x - r, cy - r, x + r, cy + r));
-    g.fill_ellipse(Brush::solid(Color::rgb(0xff, 0xff, 0xff)), Rect::new(x - 4.0, cy - 4.0, x + 4.0, cy + 4.0));
-}
-
-/// A label placed on screen.
-struct Placed {
-    label: Label,
-    x: f32,
-    y: f32,
-}
-
 impl Control for MapCanvas {
     fn get_preferred_size(&self, _canvas: &dyn Canvas, proposed: Size) -> Size {
         proposed
@@ -361,53 +218,12 @@ impl Control for MapCanvas {
 
         // Labels of the vector basemaps, over every tile, most important first, never overlapping or cut.
         if view.labels {
-            let culture = crate::Resources::culture();
-            let lang = culture.split(['-', '_']).next().unwrap_or("en").to_ascii_lowercase();
             let palette = match layers.first() {
                 Some((_, _, _, Layer::Vector(p))) => *p,
                 _ => &Palette::KUBUNO,
             };
-            let mut candidates: Vec<Placed> = drawn
-                .iter()
-                .filter_map(|(data, ox, oy, ts)| match &**data {
-                    TileData::Vector(tile) => Some((tile, *ox, *oy, *ts)),
-                    TileData::Raster(_) => None,
-                })
-                .flat_map(|(tile, ox, oy, ts): (&Tile, f32, f32, f32)| {
-                    style::tile_labels(tile, zoom, palette, &lang)
-                        .into_iter()
-                        .map(move |label| Placed { x: ox + label.at[0] * ts, y: oy + label.at[1] * ts, label })
-                })
-                .filter(|p| p.x >= b.left && p.x <= b.right && p.y >= b.top && p.y <= b.bottom)
-                .collect();
-            candidates.sort_by_key(|p| p.label.priority);
-            let format = StringFormat::default();
             // The pin comes first: a label never hides it.
-            let mut taken: Vec<Rect> = self.pin_box(&view, b);
-            let reserved = taken.len();
-            for p in candidates {
-                if taken.len() - reserved >= MAX_LABELS {
-                    break;
-                }
-                let style = if p.label.bold { FontStyle::BOLD } else if p.label.italic { FontStyle::ITALIC } else { FontStyle::REGULAR };
-                let font = Font::with_dip("Segoe UI", p.label.size, style);
-                let size = g.measure_string(&p.label.text, &font, None, &format);
-                let r = Rect::new(p.x - size.width / 2.0, p.y - size.height / 2.0, p.x + size.width / 2.0, p.y + size.height / 2.0);
-                // Whole labels only: one cut by the map edge is left out.
-                if r.left < b.left || r.right > b.right || r.top < b.top || r.bottom > b.bottom {
-                    continue;
-                }
-                let pad = 4.0;
-                if taken.iter().any(|t| r.left - pad < t.right && t.left < r.right + pad && r.top - pad < t.bottom && t.top < r.bottom + pad) {
-                    continue;
-                }
-                let halo = Brush::solid(color(p.label.halo));
-                for (dx, dy) in [(-1.0, 0.0), (1.0, 0.0), (0.0, -1.0), (0.0, 1.0), (-1.0, -1.0), (1.0, 1.0), (-1.0, 1.0), (1.0, -1.0)] {
-                    g.draw_string_at(&p.label.text, &font, halo.clone(), PointF::new(r.left + dx, r.top + dy));
-                }
-                g.draw_string_at(&p.label.text, &font, Brush::solid(color(p.label.color)), PointF::new(r.left, r.top));
-                taken.push(r);
-            }
+            labels::draw(g, b, zoom, palette, &drawn, self.pin_box(&view, b));
         }
 
         // The picked place, over the labels.

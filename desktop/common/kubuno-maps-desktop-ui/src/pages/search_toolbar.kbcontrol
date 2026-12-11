@@ -1,0 +1,13 @@
+<!--
+  The navigation toolbar (web MapsPage top bar): the module name, a wide search field, a status read-out and the
+  « My places » and « Layers » toggles. The window reads the typed text (SearchChanged), shows the status (Status)
+  and shows or hides its panels (PlacesToggled, LayersToggled).
+-->
+<UserControl xmlns="https://kubuno.com/views" xmlns:x="https://kubuno.com/views/x" x:Class="SearchToolbar" DesignWidth="1200" DesignHeight="56" BackColor="Surface">
+  <Panel Dock="Bottom" Height="1" BackColor="Border"/>
+  <Label Text="{Res app_title}" Role="Title" ForeColor="TextPrimary" TextAlign="MiddleLeft" X="16" Y="12" Width="176" Height="32"/>
+  <SearchField x:Name="search_box" Text="{Binding Query, Mode=TwoWay}" Placeholder="{Res search_ph}" X="200" Y="12" Width="440" Height="32" OnTextChanged="search_text_changed"/>
+  <Label x:Name="status_label" Text="{Binding Status}" Role="Caption" ForeColor="TextSecondary" TextAlign="MiddleRight" X="656" Y="12" Width="180" Height="32" Anchor="Top, Right"/>
+  <Button x:Name="places_toggle" Text="{Res places_toggle}" Icon="Star" Variant="Secondary" X="848" Y="12" Width="144" Height="32" Anchor="Top, Right" OnClick="places_toggle_click"/>
+  <Button x:Name="layers_toggle" Text="{Res layers}" Icon="Layers" Variant="Secondary" X="1000" Y="12" Width="144" Height="32" Anchor="Top, Right" OnClick="layers_toggle_click"/>
+</UserControl>

@@ -1,0 +1,32 @@
+<!--
+  The layers panel (web MapsLayersPanel): the base map, the overlays and the labels. It writes the choices into the
+  shared map view the window gives it (LayersPanel::set_model) and raises Changed so the window repaints.
+-->
+<UserControl xmlns="https://kubuno.com/views" xmlns:x="https://kubuno.com/views/x" x:Class="LayersPanel" DesignWidth="268" DesignHeight="744" BackColor="Surface">
+    <Panel Dock="Left" Width="1" BackColor="Border"/>
+
+    <Label Text="{Res hdr_basemaps}" Role="Caption" ForeColor="TextSecondary" X="16" Y="16" Width="236" Height="18"/>
+    <Button x:Name="bm_default" Text="{Res bm_default}" Variant="Ghost" X="14" Y="40" Width="240" Height="34" OnClick="basemap_default_click"/>
+    <Button x:Name="bm_light" Text="{Res bm_light}" Variant="Ghost" X="14" Y="78" Width="240" Height="34" OnClick="basemap_light_click"/>
+    <Button x:Name="bm_terrain" Text="{Res bm_terrain}" Variant="Ghost" X="14" Y="116" Width="240" Height="34" OnClick="basemap_terrain_click"/>
+    <Button x:Name="bm_satellite" Text="{Res bm_satellite}" Variant="Ghost" X="14" Y="154" Width="240" Height="34" OnClick="basemap_satellite_click"/>
+    <Button x:Name="bm_offline" Text="{Res bm_offline}" Variant="Ghost" X="14" Y="192" Width="240" Height="34" OnClick="basemap_offline_click"/>
+
+    <Panel X="14" Y="240" Width="240" Height="1" BackColor="Border"/>
+    <Label Text="{Res hdr_overlays}" Role="Caption" ForeColor="TextSecondary" X="16" Y="252" Width="236" Height="18"/>
+
+    <Label Text="{Res ov_cycle}" ForeColor="TextPrimary" TextAlign="MiddleLeft" X="16" Y="280" Width="190" Height="28"/>
+    <Switch x:Name="ov_cycle" On="{Binding Cycle, Mode=TwoWay}" X="214" Y="282" Width="40" Height="24" Anchor="Top, Right"/>
+    <Label Text="{Res ov_relief}" ForeColor="TextPrimary" TextAlign="MiddleLeft" X="16" Y="314" Width="190" Height="28"/>
+    <Switch x:Name="ov_relief" On="{Binding Relief, Mode=TwoWay}" X="214" Y="316" Width="40" Height="24" Anchor="Top, Right"/>
+    <Label Text="{Res ov_terrain3d}" ForeColor="TextPrimary" TextAlign="MiddleLeft" X="16" Y="348" Width="190" Height="28"/>
+    <Switch x:Name="ov_terrain3d" On="{Binding Terrain3d, Mode=TwoWay}" X="214" Y="350" Width="40" Height="24" Anchor="Top, Right"/>
+    <Label Text="{Res ov_transit}" ForeColor="TextPrimary" TextAlign="MiddleLeft" X="16" Y="382" Width="190" Height="28"/>
+    <Switch x:Name="ov_transit" On="{Binding Transit, Mode=TwoWay}" X="214" Y="384" Width="40" Height="24" Anchor="Top, Right"/>
+    <Label Text="{Res ov_precip}" ForeColor="TextPrimary" TextAlign="MiddleLeft" X="16" Y="416" Width="190" Height="28"/>
+    <Switch x:Name="ov_precip" On="{Binding Precip, Mode=TwoWay}" X="214" Y="418" Width="40" Height="24" Anchor="Top, Right"/>
+
+    <Panel X="14" Y="460" Width="240" Height="1" BackColor="Border"/>
+    <Label Text="{Res labels}" ForeColor="TextPrimary" TextAlign="MiddleLeft" X="16" Y="476" Width="190" Height="28"/>
+    <Switch x:Name="labels_switch" On="{Binding Labels, Mode=TwoWay}" X="214" Y="478" Width="40" Height="24" Anchor="Top, Right"/>
+</UserControl>

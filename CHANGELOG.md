@@ -9,9 +9,15 @@ number at release time, and CI publishes that section as the GitHub Release note
 
 ## [Unreleased]
 
+### Changed
+
+- **The mobile app's internals are reorganised per screen, with no visible change.** The Android and iOS app code is split into one module per screen (home, search, place card, directions, navigation, library, account), plus the app state, the data publishing and the event routing, and its tests moved with their screens. The app looks and behaves exactly as before.
+
+- **The desktop app's internals are reorganised into separate views, with no visible change.** The Maps window is now composed of reusable parts (the search toolbar, the layers panel and the places panel), each with its own layout and code, around the map; the map drawing and the tile cache code are split into smaller files, and the views are covered by new automated tests. The window looks and behaves exactly as before.
+
 ### Fixed
 
-- **Maps no longer crashes in a browser with WebGL disabled.** The map engine needs WebGL; when the browser has it turned off (a privacy setting, a policy, or no graphics acceleration), opening Maps or a shared sketch raised an error that blanked the whole page. Maps now opens normally and explains, in place of the map, that WebGL must be enabled; a shared sketch shows its error state.
+- **Maps now works in a browser with WebGL disabled.** When the browser has WebGL turned off (a privacy setting, a policy, or no graphics acceleration), Maps used to fail to draw its map. It now falls back to a simplified 2D map built on OpenStreetMap raster tiles (the offline tile cache is honoured), with panning, wheel and pinch zoom, double-click zoom, markers, popups, search, routes, sketches, GPX traces and imported layers. Satellite, topographic and the other raster base maps and overlays keep working; 3D terrain, the globe view, hillshade and the solar-system view need WebGL and are unavailable, which a small notice at the bottom of the map explains. Embedded maps (mini map, location picker, map view control, shared sketches) use the same fallback.
 
 ## [0.1.12] - 2026-12-11
 

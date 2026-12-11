@@ -1,14 +1,15 @@
 //! Code-behind of Kubuno Maps' window (`maps_window.kbview`) - Windows Forms' `Form1.cs`.
 //!
-//! The window owns the shared map view state (the camera and the layer selection, `controls::model::Shared`,
-//! which is the portable `MapView`) and turns the toolbar and the layers panel into moves of that state - the
-//! web app's `MapsLayersButton` / `MapsLayersPanel` (`MapsPage.tsx`). Switching a basemap, toggling an overlay or
-//! the labels updates the `MapView`; the map surface (`MapCanvas`) reads the same state and repaints.
+//! The window composes the user controls of `pages/` around the map surface: the [`SearchToolbar`], the
+//! [`LayersPanel`] and the [`PlacesPanel`]. It owns the shared map view state (the camera and the layer selection,
+//! `controls::model::Shared`, which is the portable `MapView`), gives it to the layers panel (which writes the
+//! basemap / overlay / labels choices into it) and to the map surface (which reads it and repaints).
 //!
 //! The search field and the places panel are the web's `MapsSearchBar` and saved places: typing searches (after a
 //! short pause, on a worker thread, through the [`PlacesBackend`] - the Maps server of the account, or the offline
 //! sample), the panel lists the results, a click flies the map there and drops a pin, « Save » keeps the picked
-//! result among the saved places, which the panel lists when the field is empty and the map marks with dots.
+//! result among the saved places, which the panel lists when the field is empty and the map marks with dots. The
+//! worker threads answer through the window's dispatcher, so this is where that workflow lives.
 
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
@@ -17,7 +18,6 @@ use std::time::Duration;
 use kubuno_desktop::prelude::*;
 use kubuno_desktop::views::component::Control as _;
 
-use kubuno_maps_core::basemap::{BaseMap, Overlay};
 use kubuno_maps_core::geo::LngLat;
 use kubuno_maps_core::tiles::{mercator_lat, mercator_lng};
 use kubuno_maps_desktop_common::app::Options;
@@ -27,14 +27,15 @@ use kubuno_maps_desktop_common::tile_store::default_cache_dir;
 
 use crate::controls::map_canvas::MapCanvas;
 use crate::controls::model::{basemap_label, shared, Shared};
-use crate::controls::result_list::{ItemPickedArgs, ResultList, ResultRow};
+use crate::controls::result_list::{ItemPickedArgs, ResultRow};
+use crate::pages::layers_panel::LayersPanel;
+use crate::pages::places_panel::PlacesPanel;
+use crate::pages::search_toolbar::SearchToolbar;
+use crate::place_kind::{icon_for, zoom_for, PLACE_ZOOM};
 use crate::Resources;
 
 /// How long the search waits for the typing to pause.
 const SEARCH_DEBOUNCE: Duration = Duration::from_millis(350);
-/// The zoom a picked place is shown at (a town, a street).
-const PLACE_ZOOM: f64 = 16.0;
-const CITY_ZOOM: f64 = 12.0;
 
 /// Kubuno Maps' main window.
 #[kubuno_desktop::view("maps_window.kbview")]
@@ -42,7 +43,11 @@ pub struct MapsWindow {
     #[control]
     canvas: Custom<MapCanvas>,
     #[control]
-    results: Custom<ResultList>,
+    toolbar: Custom<SearchToolbar>,
+    #[control]
+    layers_panel: Custom<LayersPanel>,
+    #[control]
+    places_panel: Custom<PlacesPanel>,
     /// The camera + layer state, shared with the map surface.
     model: Shared,
     /// Whether the layers panel is shown (the toolbar's « Layers » toggle).
@@ -100,15 +105,8 @@ impl MapsWindow {
                 c.set_on_camera(move || drop(dispatcher.begin_invoke(|w: &mut MapsWindow| w.refresh())));
             });
         }
-        {
-            let v = self.model.borrow();
-            self.ov_cycle.set_checked(v.has_overlay(Overlay::Cycle));
-            self.ov_relief.set_checked(v.has_overlay(Overlay::Relief));
-            self.ov_terrain3d.set_checked(v.has_overlay(Overlay::Terrain3D));
-            self.ov_transit.set_checked(v.has_overlay(Overlay::Transit));
-            self.ov_precip.set_checked(v.has_overlay(Overlay::Precip));
-            self.labels_switch.set_checked(v.labels);
-        }
+        let model = self.model.clone();
+        self.layers_panel.with(|p| p.set_model(model));
         self.layers_panel.set_visible(self.layers_shown);
         self.places_panel.set_visible(self.places_shown);
 
@@ -140,8 +138,8 @@ impl MapsWindow {
 
     /// The search field changed: after a pause in the typing, search on a worker thread and list the results; an
     /// emptied field lists the saved places again.
-    fn search_changed(&mut self) {
-        let query = self.search_box.get_text().trim().to_string();
+    fn search_changed(&mut self, e: &TextChangedEventArgs) {
+        let query = e.new.trim().to_string();
         let gen = self.search_gen.fetch_add(1, Ordering::AcqRel) + 1;
         self.notice = None;
         if query.is_empty() {
@@ -191,9 +189,8 @@ impl MapsWindow {
             .iter()
             .map(|h| ResultRow { icon: icon_for(h.category.as_deref()), title: h.name.clone(), detail: h.detail.clone() })
             .collect();
-        self.places_title.set_text(Resources::results_title());
         let header = format!("« {query} »");
-        self.results.with(|c| c.set_items(header, Resources::no_results(), rows));
+        self.places_panel.with(|p| p.show_rows(Resources::results_title(), header, Resources::no_results(), rows));
         self.update_save_button();
         self.refresh();
     }
@@ -207,8 +204,7 @@ impl MapsWindow {
             .iter()
             .map(|p| ResultRow { icon: "Star", title: p.name.clone(), detail: p.address.clone().unwrap_or_default() })
             .collect();
-        self.places_title.set_text(Resources::saved_title());
-        self.results.with(|c| c.set_items(Resources::pick_hint(), Resources::no_saved(), rows));
+        self.places_panel.with(|p| p.show_rows(Resources::saved_title(), Resources::pick_hint().to_string(), Resources::no_saved(), rows));
         self.update_save_button();
     }
 
@@ -263,7 +259,7 @@ impl MapsWindow {
     fn save_click(&mut self) {
         let Some(hit) = self.picked.clone() else { return };
         let (Some(backend), Some(dispatcher)) = (self.backend.clone(), self.dispatcher()) else { return };
-        self.save_button.set_enabled(false);
+        self.places_panel.with(|p| p.save_enabled = false);
         std::thread::spawn(move || {
             let answer = backend.save(&hit);
             drop(dispatcher.begin_invoke(move |w: &mut MapsWindow| {
@@ -288,9 +284,8 @@ impl MapsWindow {
     fn update_save_button(&mut self) {
         let already = self.picked.as_ref().is_some_and(|h| self.is_saved(h));
         let can_save = self.showing_hits && self.picked.is_some() && !already;
-        self.save_button.set_visible(self.showing_hits);
-        self.save_button.set_enabled(can_save);
-        self.save_button.set_text(if already { Resources::saved_already() } else { Resources::save() });
+        let text = if already { Resources::saved_already() } else { Resources::save() };
+        self.places_panel.with(|p| p.show_save(self.showing_hits, can_save, text));
     }
 
     fn is_saved(&self, hit: &SearchHit) -> bool {
@@ -321,74 +316,10 @@ impl MapsWindow {
         Some([south, west, north, east])
     }
 
-    // ── Layers panel: base map ─────────────────────────────────────────────────
+    // ── Layers panel ──────────────────────────────────────────────────────────
 
-    fn basemap_default_click(&mut self) {
-        self.set_basemap(BaseMap::Default);
-    }
-
-    fn basemap_light_click(&mut self) {
-        self.set_basemap(BaseMap::Light);
-    }
-
-    fn basemap_terrain_click(&mut self) {
-        self.set_basemap(BaseMap::Terrain);
-    }
-
-    fn basemap_satellite_click(&mut self) {
-        self.set_basemap(BaseMap::Satellite);
-    }
-
-    fn basemap_offline_click(&mut self) {
-        self.set_basemap(BaseMap::Offline);
-    }
-
-    fn set_basemap(&mut self, basemap: BaseMap) {
-        self.model.borrow_mut().set_basemap(basemap);
-        self.refresh();
-    }
-
-    // ── Layers panel: overlays + labels ─────────────────────────────────────────
-
-    fn overlay_cycle_changed(&mut self) {
-        let on = self.ov_cycle.is_checked();
-        self.set_overlay(Overlay::Cycle, on);
-    }
-
-    fn overlay_relief_changed(&mut self) {
-        let on = self.ov_relief.is_checked();
-        self.set_overlay(Overlay::Relief, on);
-    }
-
-    fn overlay_terrain3d_changed(&mut self) {
-        let on = self.ov_terrain3d.is_checked();
-        self.set_overlay(Overlay::Terrain3D, on);
-    }
-
-    fn overlay_transit_changed(&mut self) {
-        let on = self.ov_transit.is_checked();
-        self.set_overlay(Overlay::Transit, on);
-    }
-
-    fn overlay_precip_changed(&mut self) {
-        let on = self.ov_precip.is_checked();
-        self.set_overlay(Overlay::Precip, on);
-    }
-
-    /// Bring the shared state's overlay in line with the switch, then repaint.
-    fn set_overlay(&mut self, overlay: Overlay, on: bool) {
-        {
-            let mut v = self.model.borrow_mut();
-            if v.has_overlay(overlay) != on {
-                v.toggle_overlay(overlay);
-            }
-        }
-        self.refresh();
-    }
-
-    fn labels_changed(&mut self) {
-        let on = self.labels_switch.is_checked();
-        self.model.borrow_mut().labels = on;
+    /// The layers panel wrote a choice into the shared state: refresh the status line and repaint the map.
+    fn layers_changed(&mut self) {
         self.refresh();
     }
 
@@ -403,7 +334,7 @@ impl MapsWindow {
                 format!("{}   ·   z{:.1}", basemap_label(v.basemap), v.zoom)
             }
         };
-        self.status_label.set_text(status);
+        self.toolbar.with(|t| t.status = status);
         self.canvas.with(|c| c.invalidate());
     }
 }
@@ -412,27 +343,4 @@ impl MapsWindow {
 fn ui_lang() -> String {
     let culture = Resources::culture();
     culture.split(['-', '_']).next().unwrap_or("en").to_ascii_lowercase()
-}
-
-/// The list icon of a place category (OSM class / type).
-fn icon_for(category: Option<&str>) -> &'static str {
-    match category.unwrap_or("") {
-        "city" | "town" | "village" | "hamlet" | "suburb" | "administrative" | "place" | "boundary" => "Building2",
-        "museum" | "theatre" | "monument" | "memorial" | "attraction" | "tourism" | "historic" => "Landmark",
-        "tower" => "Castle",
-        "church" | "cathedral" | "place_of_worship" => "Church",
-        "station" | "railway" | "halt" => "TrainFront",
-        "park" | "garden" | "forest" | "wood" | "leisure" => "Trees",
-        "peak" | "mountain" | "natural" => "Mountain",
-        _ => "MapPin",
-    }
-}
-
-/// The zoom a picked result is shown at: a town whole, anything else up close.
-fn zoom_for(category: Option<&str>) -> f64 {
-    match category.unwrap_or("") {
-        "city" | "town" | "administrative" | "boundary" => CITY_ZOOM,
-        "village" | "suburb" => 14.0,
-        _ => PLACE_ZOOM,
-    }
 }

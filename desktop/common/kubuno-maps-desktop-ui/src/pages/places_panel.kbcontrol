@@ -1,0 +1,15 @@
+<!--
+  The places panel (web MapsSearchBar suggestions + saved places): the search results while a query is typed, the
+  saved places otherwise; « Save » keeps the picked result. The window gives it the title, the « Save » button's
+  state and the list (Content), and handles ItemPicked, SaveClicked and CloseClicked.
+-->
+<UserControl xmlns="https://kubuno.com/views" xmlns:x="https://kubuno.com/views/x" x:Class="PlacesPanel" DesignWidth="340" DesignHeight="744" BackColor="Surface">
+  <Panel Dock="Right" Width="1" BackColor="Border"/>
+  <Panel Dock="Top" Height="56" BackColor="Surface">
+    <Panel Dock="Bottom" Height="1" BackColor="Border"/>
+    <Label x:Name="places_title" Text="{Binding Title}" ForeColor="TextPrimary" TextAlign="MiddleLeft" X="16" Y="12" Width="140" Height="32"/>
+    <Button x:Name="save_button" Text="{Binding SaveText}" Visible="{Binding SaveVisible}" Enabled="{Binding SaveEnabled}" Icon="Star" Variant="Secondary" X="160" Y="12" Width="136" Height="32" Anchor="Top, Right" OnClick="save_click"/>
+    <Button x:Name="places_close" Icon="X" Variant="Ghost" AccessibleName="{Res close}" X="300" Y="12" Width="32" Height="32" Anchor="Top, Right" OnClick="close_click"/>
+  </Panel>
+  <ResultList x:Name="results" Content="{Binding Content}" Dock="Fill" OnItemPicked="results_item_picked"/>
+</UserControl>

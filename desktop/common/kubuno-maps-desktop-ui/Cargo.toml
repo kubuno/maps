@@ -1,13 +1,13 @@
 [package]
 name        = "kubuno-maps-desktop-ui"
-description = "Kubuno Maps' window, portable: the main window (navigation toolbar, search bar, layers panel), the map surface drawn with the framework's Graphics from OpenFreeMap tiles, and the resources, over the Kubuno desktop framework. Linked by the Windows, Linux and macOS entry points."
+description = "Kubuno Maps' window, portable: the main window composed of user controls (search toolbar, layers panel, places panel), the map surface drawn with the framework's Graphics from OpenFreeMap tiles, and the resources, over the Kubuno desktop framework. Linked by the Windows, Linux and macOS entry points."
 version.workspace    = true
 edition.workspace    = true
 license.workspace    = true
 repository.workspace = true
 
-# The library holds everything the Visual Studio designer must link to render the views (the main window and the
-# map-surface custom control). It contains no Win32 code: the painting, the input and the window come from the
+# The library holds everything the Visual Studio designer must link to render the views (the main window, its user
+# controls and the map-surface custom control). It contains no Win32 code: the painting, the input and the window come from the
 # framework (Direct2D on Windows by default, the portable renderer and platform layer elsewhere).
 [lib]
 name = "kubuno_maps_desktop_ui"
