@@ -5,7 +5,8 @@
 use kubuno_mobile_platform::{clipboard, export, PlatformError};
 
 use crate::net::Place;
-use crate::{publish, STATE};
+use crate::publish::publish;
+use crate::state::STATE;
 
 /// The OpenStreetMap link that opens at the place, with its pin.
 pub(crate) fn osm_link(place: &Place) -> String {

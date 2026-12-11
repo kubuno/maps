@@ -213,6 +213,37 @@ pub fn test_session(base: &str) -> Session {
 
 /// Reset the app state between tests (they share the one thread-local of their thread).
 pub fn reset() {
-    crate::STATE.with(|s| *s.borrow_mut() = crate::State::new());
+    crate::state::STATE.with(|s| *s.borrow_mut() = crate::state::State::new());
 }
 
+
+/// Register the host controls the screens draw (the map and the elevation chart), without opening a session.
+pub fn setup_controls_only() {
+    kubuno_mobile_render::register_host_control("MapView", crate::MapView::default());
+    kubuno_mobile_render::register_host_control("ElevationChart", crate::ElevationChart);
+}
+
+/// Sign the app in on `mock` and show the home map.
+pub fn signed_in_on(mock: &Mock) {
+    reset();
+    let session = test_session(&mock.base);
+    crate::state::STATE.with(|s| {
+        let mut s = s.borrow_mut();
+        s.session = Some(session);
+        s.screen = crate::state::Screen::Home;
+    });
+}
+
+/// A well-known place for the tests.
+pub fn eiffel() -> crate::net::Place {
+    crate::net::Place {
+        id: None,
+        name: "Tour Eiffel".into(),
+        detail: "Champ de Mars, Paris".into(),
+        lat: 48.8584,
+        lng: 2.2945,
+        category: Some("tourism".into()),
+        osm_type: Some("way".into()),
+        osm_id: Some(5013364),
+    }
+}

@@ -7,7 +7,10 @@ use kubuno_mobile_render::post_ui;
 
 use crate::controls::map_view;
 use crate::net::{self, Place};
-use crate::{begin_sign_in, locate, publish, session_expired, set_screen, Screen, STATE};
+use crate::locate;
+use crate::publish::publish;
+use crate::screens::account::begin_sign_in;
+use crate::state::{api, session_expired, set_screen, Screen, STATE};
 
 /// How far from the map's centre the lookup reaches, in metres (the Kotlin app's default).
 const RADIUS_M: u32 = 1500;
@@ -37,7 +40,7 @@ pub(crate) fn category_of_handler(handler: &str) -> Option<(&'static str, &'stat
 /// A chip was tapped: list that category around the user when the position is known (or can be found), else around the
 /// map's centre, on the search screen.
 pub(crate) fn explore(id: &'static str, label: &'static str) {
-    let Some(api) = crate::api() else { return };
+    let Some(api) = api() else { return };
     let centre = map_view::center().unwrap_or_else(|| STATE.with(|s| s.borrow().center));
     let gen = STATE.with(|s| {
         let mut s = s.borrow_mut();

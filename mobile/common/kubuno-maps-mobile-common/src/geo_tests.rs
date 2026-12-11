@@ -10,7 +10,8 @@ use kubuno_mobile_render::run_ui_tasks;
 use crate::controls::map_view;
 use crate::net::{NavStep, Place, RouteOption};
 use crate::testing::{self, Mock};
-use crate::{explore, locate, nav, register_host_control, ElevationChart, MapView, Screen, HOME, STATE};
+use crate::state::{Screen, STATE};
+use crate::{explore, locate, nav, register_host_control, ElevationChart, MapView, HOME};
 
 /// A locator with the given permission, installed process-wide (the tests holding the UI lock run one at a time).
 fn scripted(permission: Permission) -> Arc<ScriptedLocator> {
@@ -169,15 +170,15 @@ fn directions_start_from_my_position_and_swapping_ends_there() {
         s.selected = Some(eiffel());
         s.screen = Screen::Place;
     });
-    crate::start_directions();
+    crate::screens::directions::start_directions();
     testing::wait_until(|| !posts(&mock).is_empty());
     let first = &posts(&mock)[0];
     assert_eq!(first.json()["waypoints"][0]["lat"], 48.80, "the trip starts at the user");
     assert_eq!(first.json()["waypoints"][0]["lng"], 2.30);
     assert_eq!(first.json()["waypoints"][1]["lat"], 48.8584);
-    let labels = || STATE.with(|s| crate::endpoint_labels(&s.borrow()));
+    let labels = || STATE.with(|s| crate::publish::endpoint_labels(&s.borrow()));
     assert_eq!(labels(), ("Ma position".to_string(), "Tour Eiffel".to_string()));
-    crate::swap_endpoints();
+    crate::screens::directions::swap_endpoints();
     testing::wait_until(|| posts(&mock).len() >= 2);
     assert_eq!(posts(&mock)[1].json()["waypoints"][1]["lat"], 48.80, "swapped: the trip ends at the user");
     assert_eq!(labels(), ("Tour Eiffel".to_string(), "Ma position".to_string()));
@@ -196,10 +197,10 @@ fn directions_fall_back_to_the_map_centre_without_a_position() {
         s.selected = Some(eiffel());
         s.screen = Screen::Place;
     });
-    crate::start_directions();
+    crate::screens::directions::start_directions();
     testing::wait_until(|| !posts(&mock).is_empty());
     assert_eq!(posts(&mock)[0].json()["waypoints"][0]["lat"], 48.90);
-    assert_eq!(STATE.with(|s| crate::endpoint_labels(&s.borrow())).0, "Centre de la carte");
+    assert_eq!(STATE.with(|s| crate::publish::endpoint_labels(&s.borrow())).0, "Centre de la carte");
     // A location that fails in time does the same, and says why.
     let mock = route_mock();
     signed_in_on(&mock);
@@ -211,7 +212,7 @@ fn directions_fall_back_to_the_map_centre_without_a_position() {
         s.selected = Some(eiffel());
         s.screen = Screen::Place;
     });
-    crate::start_directions();
+    crate::screens::directions::start_directions();
     testing::wait_until(|| !posts(&mock).is_empty());
     assert_eq!(posts(&mock)[0].json()["waypoints"][0]["lat"], 48.90);
     assert!(notice().contains("introuvable"), "{}", notice());
@@ -266,7 +267,7 @@ fn navigation_follows_the_position_step_by_step_and_detects_the_arrival() {
     ready_to_navigate(&mock);
     let loc = scripted(Permission::Granted);
     nav::start();
-    assert_eq!(crate::screen(), Screen::Navigation);
+    assert_eq!(crate::state::screen(), Screen::Navigation);
     assert_eq!(watches_of(&loc), 1, "one guidance watch");
     assert_eq!(loc.requests.lock().expect("lock").last().map(|o| o.accuracy), Some(Accuracy::High));
     assert_eq!(nav_texts().1, "Recherche de votre position…");
@@ -289,7 +290,7 @@ fn navigation_follows_the_position_step_by_step_and_detects_the_arrival() {
     assert_eq!(nav_texts().0, "Arrivée");
     assert_eq!(nav_texts().1, "Vous êtes arrivé à destination");
     assert_eq!(watches_of(&loc), 0, "arrived: the watch is stopped");
-    crate::stop_nav();
+    crate::screens::navigation::stop_nav();
 }
 
 #[test]
@@ -300,18 +301,18 @@ fn leaving_the_navigation_stops_the_guidance_watch() {
     let loc = scripted(Permission::Granted);
     nav::start();
     assert_eq!(watches_of(&loc), 1);
-    crate::stop_nav();
+    crate::screens::navigation::stop_nav();
     assert!(STATE.with(|s| s.borrow().nav_watch.is_none()));
     assert_eq!(watches_of(&loc), 0, "no watch left (no position was shared, so no passive one either)");
     // Same with the home button.
     nav::start();
     assert_eq!(watches_of(&loc), 1);
-    crate::go_home();
+    crate::screens::home::go_home();
     assert_eq!(watches_of(&loc), 0);
     // A fix that arrives after leaving changes nothing.
     loc.emit(Ok(on_route(10.0, 0.0)));
     run_ui_tasks();
-    assert_eq!(crate::screen(), Screen::Home);
+    assert_eq!(crate::state::screen(), Screen::Home);
     // With a shared position, the passive watch comes back when the navigation ends.
     ready_to_navigate(&mock);
     locate::set_me(on_route(0.0, 0.0));
@@ -319,7 +320,7 @@ fn leaving_the_navigation_stops_the_guidance_watch() {
     assert_eq!(watches_of(&loc), 1, "the passive watch runs");
     nav::start();
     assert_eq!(watches_of(&loc), 1, "the passive watch is replaced by the guidance watch");
-    crate::stop_nav();
+    crate::screens::navigation::stop_nav();
     assert_eq!(watches_of(&loc), 1, "the passive watch is back");
     assert!(STATE.with(|s| s.borrow().loc_watch.is_some() && s.borrow().nav_watch.is_none()));
     locate::forget();
@@ -366,7 +367,7 @@ fn leaving_the_route_computes_a_new_one_from_the_position() {
     loc.emit(Ok(fix(48.8600, 2.3041, 5.0)));
     run_ui_tasks();
     assert_eq!(nav_texts().1, "Arrivée");
-    crate::stop_nav();
+    crate::screens::navigation::stop_nav();
     assert_eq!(posts(&mock).len(), 1);
 }
 
@@ -382,7 +383,7 @@ fn without_a_position_source_the_navigation_is_simulated_and_says_so() {
     assert_eq!(watches_of(&loc), 0);
     assert_eq!(nav_texts().1, "Départ sur Rue A", "the simulated first step");
     assert!(notice().contains("refusée") && notice().contains("Navigation simulée"), "{}", notice());
-    crate::stop_nav();
+    crate::screens::navigation::stop_nav();
 
     // No location service at all.
     ready_to_navigate(&mock);
@@ -390,7 +391,7 @@ fn without_a_position_source_the_navigation_is_simulated_and_says_so() {
     location::install(Arc::new(location::UnsupportedLocator("none")));
     nav::start();
     assert!(notice().contains("pas disponible") && notice().contains("Navigation simulée"));
-    crate::stop_nav();
+    crate::screens::navigation::stop_nav();
 }
 
 #[test]
@@ -404,7 +405,7 @@ fn the_navigation_asks_the_permission_when_it_was_never_asked() {
     loc.emit(Ok(on_route(2.0, 0.0)));
     run_ui_tasks();
     assert_eq!(nav_texts().1, "Tournez à droite sur Rue B");
-    crate::stop_nav();
+    crate::screens::navigation::stop_nav();
     // The user says no: simulated.
     ready_to_navigate(&mock);
     STATE.with(|s| s.borrow_mut().routes[0].steps.truncate(1));
@@ -412,7 +413,7 @@ fn the_navigation_asks_the_permission_when_it_was_never_asked() {
     *loc.on_request.lock().expect("lock") = Permission::Denied;
     nav::start();
     testing::wait_until(|| notice().contains("Navigation simulée"));
-    crate::stop_nav();
+    crate::screens::navigation::stop_nav();
 }
 
 #[test]
@@ -426,7 +427,7 @@ fn a_watch_that_dies_before_any_fix_falls_back_and_a_late_error_only_warns() {
     loc.emit(Err(PlatformError::PermissionDenied("location")));
     run_ui_tasks();
     assert!(notice().contains("Navigation simulée"), "{}", notice());
-    crate::stop_nav();
+    crate::screens::navigation::stop_nav();
 
     ready_to_navigate(&mock);
     let loc = scripted(Permission::Granted);
@@ -439,7 +440,7 @@ fn a_watch_that_dies_before_any_fix_falls_back_and_a_late_error_only_warns() {
     loc.emit(Ok(on_route(30.0, 0.0)));
     run_ui_tasks();
     assert!(notice().is_empty(), "the next good fix clears the line");
-    crate::stop_nav();
+    crate::screens::navigation::stop_nav();
 }
 
 // ── Explore around me ─────────────────────────────────────────────────────────────────────────────────────────────

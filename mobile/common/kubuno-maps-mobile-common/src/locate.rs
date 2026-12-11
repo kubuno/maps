@@ -13,7 +13,8 @@ use kubuno_mobile_platform::PlatformError;
 use kubuno_mobile_render::post_ui;
 
 use crate::controls::map_view;
-use crate::{publish, STATE};
+use crate::publish::publish;
+use crate::state::STATE;
 
 /// The message of a location failure, in French, for the notice line.
 pub(crate) fn error_text(e: &PlatformError) -> String {

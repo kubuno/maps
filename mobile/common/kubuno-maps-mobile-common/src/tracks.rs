@@ -10,7 +10,10 @@ use kubuno_mobile_render::post_ui;
 
 use crate::controls::{elevation, map_view};
 use crate::net::{self, Trace, Track};
-use crate::{begin_sign_in, cache, publish, session_expired, Screen, STATE};
+use crate::cache;
+use crate::publish::publish;
+use crate::screens::account::begin_sign_in;
+use crate::state::{api, session_expired, Screen, STATE};
 
 /// The largest GPX file imported (the server enforces its own ceiling too).
 const GPX_MAX: u64 = 25 * 1024 * 1024;
@@ -61,7 +64,7 @@ pub(crate) fn show_tab(tab: Tab) {
 
 /// Fill the tracks list: the cached one at once, then the server's.
 pub(crate) fn load_traces() {
-    let Some(api) = crate::api() else { return };
+    let Some(api) = api() else { return };
     let cached = account().and_then(|a| cache::load_traces(&AppDir::cache(), &a));
     STATE.with(|s| {
         let mut s = s.borrow_mut();
@@ -108,7 +111,7 @@ fn finish_traces(result: Result<Vec<Trace>, kubuno_mobile_account::ApiError>) {
 /// A track row was tapped: fetch its points, then show it on the map with its card.
 pub(crate) fn open(item: Option<usize>) {
     let trace = STATE.with(|s| item.and_then(|i| s.borrow().traces.get(i).cloned()));
-    let (Some(trace), Some(api)) = (trace, crate::api()) else { return };
+    let (Some(trace), Some(api)) = (trace, api()) else { return };
     let gen = STATE.with(|s| {
         let mut s = s.borrow_mut();
         s.track_gen = s.track_gen.wrapping_add(1);
@@ -159,7 +162,7 @@ pub(crate) fn show(opened: Opened) {
 /// Delete the track of a row (the trash button), then refresh the list.
 pub(crate) fn delete(item: Option<usize>) {
     let trace = STATE.with(|s| item.and_then(|i| s.borrow().traces.get(i).cloned()));
-    let (Some(trace), Some(api)) = (trace, crate::api()) else { return };
+    let (Some(trace), Some(api)) = (trace, api()) else { return };
     STATE.with(|s| s.borrow_mut().traces.retain(|t| t.id != trace.id));
     publish();
     spawn(async move {
@@ -225,7 +228,7 @@ fn import_failed(e: PlatformError) {
 }
 
 pub(crate) fn upload(name: String, bytes: Vec<u8>) {
-    let Some(api) = crate::api() else { return };
+    let Some(api) = api() else { return };
     STATE.with(|s| s.borrow_mut().traces_status = format!("Import de « {name} »…"));
     publish();
     spawn(async move {

@@ -16,7 +16,11 @@ use kubuno_mobile_render::post_ui;
 use crate::controls::map_view;
 use crate::guidance::{Frame, Guide, Progress};
 use crate::net::{self, RouteOption};
-use crate::{begin_sign_in, build_nav_ticks, locate, nav_tick, publish, session_expired, Screen, STATE};
+use crate::locate;
+use crate::publish::publish;
+use crate::screens::account::begin_sign_in;
+use crate::screens::navigation::{build_nav_ticks, nav_tick};
+use crate::state::{session_expired, Screen, STATE};
 
 /// The shortest time between two route recomputations (a user driving off the route would otherwise trigger one per fix).
 const REROUTE_COOLDOWN: Duration = Duration::from_secs(10);

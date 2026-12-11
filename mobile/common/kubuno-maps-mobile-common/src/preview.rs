@@ -12,7 +12,9 @@ use std::time::SystemTime;
 
 use kubuno_mobile_platform::location::{self, Permission, Position, ScriptedLocator};
 
-use crate::{locate, nav, publish, Screen, STATE};
+use crate::publish::publish;
+use crate::state::{Screen, State, STATE};
+use crate::{locate, nav};
 
 /// A tile of central Paris at zoom 11, saved once from the OpenFreeMap planet tiles (shared with the engine's tests).
 const PARIS_Z11: &[u8] = include_bytes!("../../../../common/core/tests/fixtures/paris-11-1037-704.pbf");
@@ -132,7 +134,7 @@ pub fn scene(name: &str) {
     // The map looks at central Paris, where the fixture tile is.
     map_view::look_at(2.3522, 48.8566, 13.0);
     elevation::clear();
-    STATE.with(|s| *s.borrow_mut() = crate::State::new());
+    STATE.with(|s| *s.borrow_mut() = State::new());
     STATE.with(|s| {
         let mut s = s.borrow_mut();
         s.account_label = "Camille Martin".into();
@@ -178,7 +180,7 @@ pub fn scene(name: &str) {
                 "tourism",
             );
             STATE.with(|s| s.borrow_mut().screen = Screen::Home);
-            crate::select_place(p, false);
+            crate::screens::place::select_place(p, false);
             map_view::look_at(2.3691, 48.8531, 13.5);
             STATE.with(|s| s.borrow_mut().place_notice = "Coordonnées copiées".into());
         }
