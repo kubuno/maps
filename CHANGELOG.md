@@ -9,6 +9,10 @@ number at release time, and CI publishes that section as the GitHub Release note
 
 ## [Unreleased]
 
+### Fixed
+
+- **Maps no longer crashes in a browser with WebGL disabled.** The map engine needs WebGL; when the browser has it turned off (a privacy setting, a policy, or no graphics acceleration), opening Maps or a shared sketch raised an error that blanked the whole page. Maps now opens normally and explains, in place of the map, that WebGL must be enabled; a shared sketch shows its error state.
+
 ## [0.1.12] - 2026-12-11
 
 ### Fixed

@@ -172,6 +172,8 @@ export default function MapsPage() {
   const cosmosAutoRef = useRef(false)
   const [online, setOnline] = useState(typeof navigator !== 'undefined' ? navigator.onLine : true)
   const [cachedTiles, setCachedTiles] = useState(0)
+  // MapLibre draws with WebGL only: a browser with WebGL disabled cannot create the map at all.
+  const [noWebgl, setNoWebgl] = useState(false)
   const [dlProgress, setDlProgress] = useState<{ done: number; total: number } | null>(null)
 
   // ── Init map ────────────────────────────────────────────────────────────────
@@ -181,12 +183,20 @@ export default function MapsPage() {
     registerOfflineProtocol(maplibregl)   // kbtile:// protocol (cache-first offline tiles)
     registerThemeProtocol(maplibregl)     // kbstyle:// protocol (Kubuno-themed default basemap)
 
-    const map = new maplibregl.Map({
-      container: mapDivRef.current,
-      style: DEFAULT_STYLE,
-      center: [2.3522, 48.8566],   // [lng, lat]
-      zoom: 11,
-    })
+    let map: maplibregl.Map
+    try {
+      map = new maplibregl.Map({
+        container: mapDivRef.current,
+        style: DEFAULT_STYLE,
+        center: [2.3522, 48.8566],   // [lng, lat]
+        zoom: 11,
+      })
+    } catch (err) {
+      // No WebGL (disabled by the user or a policy, or no GPU): keep the page alive and say why.
+      console.warn('[maps] map unavailable:', err)
+      setNoWebgl(true)
+      return
+    }
     installThemeImages(map)               // road shields generated on demand
     // Projection globe (dezoom → planète entière) : à appliquer UNE FOIS le style
     // chargé, sinon MapLibre lève « Style is not done loading » et plante la page.
@@ -1236,6 +1246,13 @@ export default function MapsPage() {
           `.maplibregl-map { position: relative }`, ce qui écraserait le positionnement absolu
           et ferait retomber le canvas à sa hauteur par défaut (300px → carte invisible). */}
       <div ref={mapDivRef} className="w-full h-full no-print" />
+      {noWebgl && (
+        <div className="absolute inset-0 z-[1000] flex items-center justify-center p-8 bg-surface-1">
+          <p role="alert" className="max-w-md text-center text-sm text-text-secondary">
+            {t('maps_no_webgl', { defaultValue: 'La carte a besoin de WebGL, désactivé dans ce navigateur. Activez WebGL (ou l’accélération matérielle) puis rechargez la page.' })}
+          </p>
+        </div>
+      )}
 
       {/* ── Rail gauche pleine hauteur : barre de recherche PERMANENTE + contenu ──
           La barre de recherche reste toujours visible (façon Google) ; le panneau

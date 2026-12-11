@@ -24,13 +24,20 @@ export function SketchMap({ token, onName, onStatus }: {
     if (!mapDivRef.current || mapRef.current) return
 
     registerThemeProtocol(maplibregl)
-    const map = new maplibregl.Map({
-      container: mapDivRef.current,
-      style: DEFAULT_STYLE,
-      center: [2.3522, 48.8566],
-      zoom: 4,
-      attributionControl: { compact: true },
-    })
+    let map: maplibregl.Map
+    try {
+      map = new maplibregl.Map({
+        container: mapDivRef.current,
+        style: DEFAULT_STYLE,
+        center: [2.3522, 48.8566],
+        zoom: 4,
+        attributionControl: { compact: true },
+      })
+    } catch {
+      // No WebGL: report an error instead of crashing the page.
+      onStatus('error')
+      return
+    }
     installThemeImages(map)
     mapRef.current = map
 
