@@ -9,6 +9,10 @@ number at release time, and CI publishes that section as the GitHub Release note
 
 ## [Unreleased]
 
+### Fixed
+
+- **The web frontend builds from a clean checkout again.** `package-lock.json` now lists the view packages (`@kubuno/views`, `@kubuno/views-compiler`, `@kubuno/host-runtime`), so `npm ci` no longer refuses to run, and the module requires `@kubuno/views-compiler` 0.1.7, the first release that lets a view with `x:Props` be used as an element in another view (the place and route panels rely on it).
+
 ## [0.1.11] - 2026-12-10
 
 ### Added
