@@ -9,6 +9,8 @@ number at release time, and CI publishes that section as the GitHub Release note
 
 ## [Unreleased]
 
+## [0.1.12] - 2026-12-11
+
 ### Fixed
 
 - **The web frontend builds from a clean checkout again.** `package-lock.json` now lists the view packages (`@kubuno/views`, `@kubuno/views-compiler`, `@kubuno/host-runtime`), so `npm ci` no longer refuses to run, and the module requires `@kubuno/views-compiler` 0.1.7, the first release that lets a view with `x:Props` be used as an element in another view (the place and route panels rely on it).
@@ -453,7 +455,8 @@ number at release time, and CI publishes that section as the GitHub Release note
 - Default application background token aligned with the core (`--body-bg` `#f8fafd`). Only
   visible when the module runs standalone: inside the shell the active theme sets it.
 
-[Unreleased]: https://github.com/kubuno/maps/compare/v0.1.11...HEAD
+[Unreleased]: https://github.com/kubuno/maps/compare/v0.1.12...HEAD
+[0.1.12]: https://github.com/kubuno/maps/releases/tag/v0.1.12
 [0.1.11]: https://github.com/kubuno/maps/releases/tag/v0.1.11
 [0.1.10]: https://github.com/kubuno/maps/releases/tag/v0.1.10
 [0.1.9]: https://github.com/kubuno/maps/releases/tag/v0.1.9
