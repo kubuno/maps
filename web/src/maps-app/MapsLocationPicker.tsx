@@ -28,6 +28,7 @@ import maplibregl from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import { AnchoredPopover, Input, Spinner } from '@ui'
 import { DEFAULT_STYLE } from '../services/mapsLayers'
+import { createMap, Marker } from '../services/canvasMap'
 import { registerThemeProtocol, installThemeImages } from '../services/mapsTheme'
 import { buildNominatimSearchUrl, type SearchResult } from '../services/geocoding'
 import { fetchResults } from './searchRows'
@@ -154,14 +155,13 @@ export default function MapsLocationPicker({
   const { t } = useTranslation('maps')
   const divRef    = useRef<HTMLDivElement>(null)
   const mapRef    = useRef<maplibregl.Map | null>(null)
-  const markerRef = useRef<maplibregl.Marker | null>(null)
+  const markerRef = useRef<Marker | null>(null)
   // The handlers close over `onChange`/`disabled`, and MapLibre keeps whichever
   // function it was given at `on()` time - a ref keeps them current without
   // tearing the map down on every render of the form above.
   const emit = useRef(onChange); emit.current = onChange
   const off  = useRef(disabled); off.current  = disabled
 
-  const [webglError, setWebglError] = useState(false)
   const [searching,  setSearching]  = useState(false)
   const [notFound,   setNotFound]   = useState(false)
 
@@ -190,23 +190,15 @@ export default function MapsLocationPicker({
   // ── The map, created once ──────────────────────────────────────────────────
   useEffect(() => {
     if (!divRef.current || mapRef.current) return
-    let map: maplibregl.Map
-    try {
-      registerThemeProtocol(maplibregl)
-      map = new maplibregl.Map({
-        container: divRef.current,
-        style: DEFAULT_STYLE,
-        // Somewhere already chosen, or the whole world to choose from.
-        center: point ? [point.lng, point.lat] : [5, 30],
-        zoom:   point ? 15 : 1.1,
-        attributionControl: false,
-      })
-    } catch {
-      // No WebGL (locked-down or headless browsers). The two fields below still
-      // work, so the operator is never stuck without a way to enter a position.
-      setWebglError(true)
-      return
-    }
+    registerThemeProtocol(maplibregl)
+    const { map } = createMap({
+      container: divRef.current,
+      style: DEFAULT_STYLE,
+      // Somewhere already chosen, or the whole world to choose from.
+      center: point ? [point.lng, point.lat] : [5, 30],
+      zoom:   point ? 15 : 1.1,
+      attributionControl: false,
+    })
     installThemeImages(map)
     map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right')
     map.on('click', e => { if (!off.current) set(e.lngLat.lat, e.lngLat.lng) })
@@ -232,7 +224,7 @@ export default function MapsLocationPicker({
     if (!point) { markerRef.current?.remove(); markerRef.current = null; return }
 
     if (!markerRef.current) {
-      markerRef.current = new maplibregl.Marker({ draggable: !disabled, color: '#1a73e8' })
+      markerRef.current = new Marker({ draggable: !disabled, color: '#1a73e8' })
         .setLngLat([point.lng, point.lat])
         .addTo(map)
       markerRef.current.on('dragend', () => {
@@ -285,71 +277,69 @@ export default function MapsLocationPicker({
 
   return (
     <div className="flex flex-col gap-2">
-      {!webglError && (
-        <div
-          className="flex flex-col gap-2"
-          onFocus={() => grantWheel(true)}
-          // Moving from the search field to the map is still "inside": without
-          // this guard the grant would be revoked and re-granted on every hop.
-          onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) grantWheel(false) }}
-        >
-          <AddressSearch disabled={disabled} onPick={goTo} />
-          <div className="relative">
-            <div
-              ref={divRef}
-              // Tall enough to aim, short enough that it does not push the rest
-              // of the sheet out of a scrolling dialog.
-              style={{ height: 190, width: '100%', borderRadius: 8, overflow: 'hidden' }}
-              className="border border-border"
-            />
-            {/* The answer, written where the eye already is. The editable fields
-                are below the fold in a scrolling sheet, so without this a click
-                would produce no visible result at all. */}
-            <span
-              className="pointer-events-none absolute bottom-2 left-2 rounded bg-[#202124]/80 px-2 py-1 tabular-nums text-white"
-              style={{ fontSize: 'var(--kb-text-meta)' }}
-            >
-              {point ? `${fmt(point.lat)}, ${fmt(point.lng)}` : t('maps_pick_unset')}
-            </span>
-          </div>
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="text-text-tertiary" style={{ fontSize: 'var(--kb-text-meta)' }}>
-              {t('maps_pick_hint')}
-            </span>
-            <div className="flex items-center gap-3">
-              {(address ?? '').trim() !== '' && (
-                <button
-                  type="button"
-                  onClick={() => void locateAddress()}
-                  disabled={disabled || searching}
-                  className="flex items-center gap-1 text-primary hover:underline disabled:opacity-50"
-                  style={{ fontSize: 'var(--kb-text-meta)' }}
-                >
-                  <MapPin size={13} />
-                  {t('maps_pick_from_address')}
-                </button>
-              )}
-              {point && (
-                <button
-                  type="button"
-                  onClick={() => onChange('', '')}
-                  disabled={disabled}
-                  className="flex items-center gap-1 text-text-secondary hover:text-text-primary disabled:opacity-50"
-                  style={{ fontSize: 'var(--kb-text-meta)' }}
-                >
-                  <X size={13} />
-                  {t('maps_pick_clear')}
-                </button>
-              )}
-            </div>
-          </div>
-          {notFound && (
-            <span className="text-danger" style={{ fontSize: 'var(--kb-text-meta)' }}>
-              {t('maps_pick_not_found')}
-            </span>
-          )}
+      <div
+        className="flex flex-col gap-2"
+        onFocus={() => grantWheel(true)}
+        // Moving from the search field to the map is still "inside": without
+        // this guard the grant would be revoked and re-granted on every hop.
+        onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) grantWheel(false) }}
+      >
+        <AddressSearch disabled={disabled} onPick={goTo} />
+        <div className="relative">
+          <div
+            ref={divRef}
+            // Tall enough to aim, short enough that it does not push the rest
+            // of the sheet out of a scrolling dialog.
+            style={{ height: 190, width: '100%', borderRadius: 8, overflow: 'hidden' }}
+            className="border border-border"
+          />
+          {/* The answer, written where the eye already is. The editable fields
+              are below the fold in a scrolling sheet, so without this a click
+              would produce no visible result at all. */}
+          <span
+            className="pointer-events-none absolute bottom-2 left-2 rounded bg-[#202124]/80 px-2 py-1 tabular-nums text-white"
+            style={{ fontSize: 'var(--kb-text-meta)' }}
+          >
+            {point ? `${fmt(point.lat)}, ${fmt(point.lng)}` : t('maps_pick_unset')}
+          </span>
         </div>
-      )}
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="text-text-tertiary" style={{ fontSize: 'var(--kb-text-meta)' }}>
+            {t('maps_pick_hint')}
+          </span>
+          <div className="flex items-center gap-3">
+            {(address ?? '').trim() !== '' && (
+              <button
+                type="button"
+                onClick={() => void locateAddress()}
+                disabled={disabled || searching}
+                className="flex items-center gap-1 text-primary hover:underline disabled:opacity-50"
+                style={{ fontSize: 'var(--kb-text-meta)' }}
+              >
+                <MapPin size={13} />
+                {t('maps_pick_from_address')}
+              </button>
+            )}
+            {point && (
+              <button
+                type="button"
+                onClick={() => onChange('', '')}
+                disabled={disabled}
+                className="flex items-center gap-1 text-text-secondary hover:text-text-primary disabled:opacity-50"
+                style={{ fontSize: 'var(--kb-text-meta)' }}
+              >
+                <X size={13} />
+                {t('maps_pick_clear')}
+              </button>
+            )}
+          </div>
+        </div>
+        {notFound && (
+          <span className="text-danger" style={{ fontSize: 'var(--kb-text-meta)' }}>
+            {t('maps_pick_not_found')}
+          </span>
+        )}
+      </div>
 
       {/* The numbers stay editable. Someone holding surveyed coordinates pastes
           them; a map that only accepts pointing would have taken that away. */}
@@ -369,12 +359,6 @@ export default function MapsLocationPicker({
           onChange={e => onChange(latitude, e.target.value)}
         />
       </div>
-
-      {webglError && (
-        <span className="text-text-tertiary" style={{ fontSize: 'var(--kb-text-meta)' }}>
-          {t('maps_pick_no_webgl')}
-        </span>
-      )}
     </div>
   )
 }

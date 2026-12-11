@@ -6,11 +6,12 @@
 // This wraps the EXISTING map building blocks (styleFor from mapsLayers, the theme protocol
 // and images from mapsTheme) rather than introducing a new engine - the same approach as
 // MiniMap. Mirrors the mobile `MapView` control in name and intent.
-import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react'
+import { forwardRef, useEffect, useImperativeHandle, useRef } from 'react'
 import maplibregl from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import { styleFor, type BaseMap } from '../services/mapsLayers'
 import { registerThemeProtocol, installThemeImages } from '../services/mapsTheme'
+import { createMap } from '../services/canvasMap'
 import type { MapMarker } from '../maps-app/MiniMap'
 
 /** The .kbview `BaseMap` enum values (capitalised) mapped to the internal `BaseMap` union. */
@@ -59,7 +60,6 @@ export const MapsMapView = forwardRef<HTMLDivElement, MapsMapViewProps>(function
 ) {
   const divRef = useRef<HTMLDivElement>(null)
   const mapRef = useRef<maplibregl.Map | null>(null)
-  const [webglError, setWebglError] = useState(false)
   useImperativeHandle(ref, () => divRef.current as HTMLDivElement, [])
 
   // `showLabels` is reserved for a future label-layer toggle; referenced so the prop is not flagged unused.
@@ -67,22 +67,15 @@ export const MapsMapView = forwardRef<HTMLDivElement, MapsMapViewProps>(function
 
   useEffect(() => {
     if (!divRef.current || mapRef.current) return
-    let map: maplibregl.Map
-    try {
-      registerThemeProtocol(maplibregl)
-      map = new maplibregl.Map({
-        container: divRef.current,
-        style: styleFor((base && BASE_MAP[base]) || 'default'),
-        center: [lon, lat],
-        zoom,
-        interactive,
-        attributionControl: false,
-      })
-    } catch {
-      // No WebGL (some headless / locked-down browsers) → degrade gracefully.
-      setWebglError(true)
-      return
-    }
+    registerThemeProtocol(maplibregl)
+    const { map } = createMap({
+      container: divRef.current,
+      style: styleFor((base && BASE_MAP[base]) || 'default'),
+      center: [lon, lat],
+      zoom,
+      interactive,
+      attributionControl: false,
+    })
     installThemeImages(map)
     if (interactive) map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right')
     mapRef.current = map
@@ -134,14 +127,5 @@ export const MapsMapView = forwardRef<HTMLDivElement, MapsMapViewProps>(function
     }
   }
 
-  if (webglError) {
-    return (
-      <div ref={divRef} className={className} style={style}>
-        <div className="flex h-full w-full items-center justify-center text-sm text-text-tertiary bg-surface-1 border border-border rounded-lg">
-          Carte indisponible : ce navigateur ne supporte pas WebGL.
-        </div>
-      </div>
-    )
-  }
   return <div ref={divRef} className={className} style={{ overflow: 'hidden', ...style }} />
 })

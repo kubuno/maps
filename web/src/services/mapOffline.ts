@@ -87,6 +87,27 @@ export async function downloadArea(
   return tiles.length
 }
 
+/**
+ * Cache-first tile fetch for the WebGL-free fallback map: reads the offline cache
+ * first, then the network. Only `kbtile://` URLs (the explicit offline basemap) are
+ * written back to the cache, so browsing the fallback map never inflates the
+ * "downloaded tiles" counter.
+ */
+export async function fetchTileBlob(url: string): Promise<Blob> {
+  const store = url.startsWith('kbtile://')
+  const real = url.replace(/^kbtile:\/\//, '')
+  let cache: Cache | null = null
+  try { cache = await caches.open(CACHE) } catch { /* Cache API unavailable */ }
+  if (cache) {
+    const hit = await cache.match(real)
+    if (hit) return hit.blob()
+  }
+  const res = await fetch(real)
+  if (!res.ok) throw new Error(`tile ${res.status}`)
+  if (store && cache) { try { await cache.put(real, res.clone()) } catch { /* quota */ } }
+  return res.blob()
+}
+
 // ── MapLibre protocol + offline raster style ────────────────────────────────────
 
 let registered = false

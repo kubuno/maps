@@ -42,6 +42,7 @@ import { useNavigation } from '../maps-app/useNavigation'
 import MapsNavOverlay from './MapsNavOverlay'
 import { registerOfflineProtocol, downloadArea, cachedTileCount, clearOfflineCache } from '../services/mapOffline'
 import { registerThemeProtocol, installThemeImages } from '../services/mapsTheme'
+import { createMap, Marker, Popup } from '../services/canvasMap'
 import { MapsCosmos3D } from '../maps-app/MapsCosmos3D'
 import { worldById, MOON_FEATURES, MARS_FEATURES, type World } from '../services/worlds'
 import { fmtDist, makePlaceEl, makePoiEl, makeWaypointEl, haversineM } from '../services/mapMarkers'
@@ -96,7 +97,7 @@ export default function MapsPage() {
 
   const mapDivRef  = useRef<HTMLDivElement>(null)
   const mapRef     = useRef<maplibregl.Map | null>(null)
-  const markersRef = useRef<Record<string, maplibregl.Marker>>({})
+  const markersRef = useRef<Record<string, Marker>>({})
   const lineIdsRef = useRef<Set<string>>(new Set())
   const [mapReady, setMapReady] = useState(false)
 
@@ -172,7 +173,7 @@ export default function MapsPage() {
   const cosmosAutoRef = useRef(false)
   const [online, setOnline] = useState(typeof navigator !== 'undefined' ? navigator.onLine : true)
   const [cachedTiles, setCachedTiles] = useState(0)
-  // MapLibre draws with WebGL only: a browser with WebGL disabled cannot create the map at all.
+  // MapLibre draws with WebGL only: without it the page runs on the simplified 2D fallback map.
   const [noWebgl, setNoWebgl] = useState(false)
   const [dlProgress, setDlProgress] = useState<{ done: number; total: number } | null>(null)
 
@@ -183,19 +184,17 @@ export default function MapsPage() {
     registerOfflineProtocol(maplibregl)   // kbtile:// protocol (cache-first offline tiles)
     registerThemeProtocol(maplibregl)     // kbstyle:// protocol (Kubuno-themed default basemap)
 
-    let map: maplibregl.Map
-    try {
-      map = new maplibregl.Map({
-        container: mapDivRef.current,
-        style: DEFAULT_STYLE,
-        center: [2.3522, 48.8566],   // [lng, lat]
-        zoom: 11,
-      })
-    } catch (err) {
-      // No WebGL (disabled by the user or a policy, or no GPU): keep the page alive and say why.
-      console.warn('[maps] map unavailable:', err)
+    const created = createMap({
+      container: mapDivRef.current,
+      style: DEFAULT_STYLE,
+      center: [2.3522, 48.8566],   // [lng, lat]
+      zoom: 11,
+    }, { fallbackMinZoom: 2 })
+    const map = created.map
+    if (!created.webgl) {
+      // No WebGL: simplified 2D map. The cosmos auto-open (zoom out) and the globe need WebGL.
       setNoWebgl(true)
-      return
+      setGlobe(false)
     }
     installThemeImages(map)               // road shields generated on demand
     // Projection globe (dezoom → planète entière) : à appliquer UNE FOIS le style
@@ -390,9 +389,9 @@ export default function MapsPage() {
         e.preventDefault(); e.stopPropagation()
         setCtxMenu({ x: e.clientX, y: e.clientY, lat: p.lat, lng: p.lng, name: p.name })
       })
-      const m = new maplibregl.Marker({ element: el, anchor: 'bottom' })
+      const m = new Marker({ element: el, anchor: 'bottom' })
         .setLngLat([p.lng, p.lat])
-        .setPopup(new maplibregl.Popup({ offset: 30 }).setHTML(`<div style="min-width:160px">
+        .setPopup(new Popup({ offset: 30 }).setHTML(`<div style="min-width:160px">
           <p style="font-weight:600;margin:0 0 4px">${p.name}</p>
           ${p.address ? `<p style="font-size:12px;color:#5f6368;margin:0 0 4px">${p.address}</p>` : ''}
           ${p.user_note ? `<p style="font-size:12px;font-style:italic;margin:0">${p.user_note}</p>` : ''}
@@ -411,7 +410,7 @@ export default function MapsPage() {
     })
     waypoints.forEach((wp, i) => {
       if (!wp) return
-      const m = new maplibregl.Marker({ element: makeWaypointEl(String.fromCharCode(65 + i)) })
+      const m = new Marker({ element: makeWaypointEl(String.fromCharCode(65 + i)) })
         .setLngLat([wp.lng, wp.lat])
         .addTo(map)
       markersRef.current[`wp-${i}`] = m
@@ -431,7 +430,7 @@ export default function MapsPage() {
     const map = mapRef.current
     if (map) {
       markersRef.current['selected']?.remove()
-      const m = new maplibregl.Marker({ element: makePlaceEl('📍') }).setLngLat([lng, lat]).addTo(map)
+      const m = new Marker({ element: makePlaceEl('📍') }).setLngLat([lng, lat]).addTo(map)
       markersRef.current['selected'] = m
     }
   }, [flyTo])
@@ -520,7 +519,7 @@ export default function MapsPage() {
         e.preventDefault(); e.stopPropagation()
         setCtxMenu({ x: e.clientX, y: e.clientY, lat: p.lat, lng: p.lng, name: p.name ?? undefined })
       })
-      const m = new maplibregl.Marker({ element: el, anchor: 'center' })
+      const m = new Marker({ element: el, anchor: 'center' })
         .setLngLat([p.lng, p.lat])
         .addTo(map)
       markersRef.current[`poi-${p.osm_type}-${p.osm_id}`] = m
@@ -1247,10 +1246,9 @@ export default function MapsPage() {
           et ferait retomber le canvas à sa hauteur par défaut (300px → carte invisible). */}
       <div ref={mapDivRef} className="w-full h-full no-print" />
       {noWebgl && (
-        <div className="absolute inset-0 z-[1000] flex items-center justify-center p-8 bg-surface-1">
-          <p role="alert" className="max-w-md text-center text-sm text-text-secondary">
-            {t('maps_no_webgl', { defaultValue: 'La carte a besoin de WebGL, désactivé dans ce navigateur. Activez WebGL (ou l’accélération matérielle) puis rechargez la page.' })}
-          </p>
+        <div role="status"
+          className="absolute bottom-1 left-1/2 -translate-x-1/2 z-[1050] max-w-[90%] px-2.5 py-1 rounded-md bg-surface-0/90 border border-border text-[11px] text-text-secondary shadow-sm no-print pointer-events-none text-center">
+          {t('maps_no_webgl_2d', { defaultValue: 'Mode simplifié : WebGL est désactivé dans ce navigateur (pas de 3D ni de globe).' })}
         </div>
       )}
 
@@ -1370,12 +1368,14 @@ export default function MapsPage() {
 
       {/* ── Contrôles bas-droite : cosmos + aide + localisation + zoom ── */}
       <div className="absolute bottom-6 right-4 z-[1100] flex flex-col items-end gap-3 no-print">
-        <button onClick={openCosmos}
-          title={t('maps_cosmos', { defaultValue: 'Système solaire' })}
-          aria-label={t('maps_cosmos', { defaultValue: 'Système solaire' })}
-          className="w-10 h-10 rounded-lg bg-surface-0 border border-border shadow-md flex items-center justify-center text-text-secondary hover:bg-surface-1 transition-colors">
-          <Orbit size={18} />
-        </button>
+        {!noWebgl && (
+          <button onClick={openCosmos}
+            title={t('maps_cosmos', { defaultValue: 'Système solaire' })}
+            aria-label={t('maps_cosmos', { defaultValue: 'Système solaire' })}
+            className="w-10 h-10 rounded-lg bg-surface-0 border border-border shadow-md flex items-center justify-center text-text-secondary hover:bg-surface-1 transition-colors">
+            <Orbit size={18} />
+          </button>
+        )}
         <button onClick={() => setShowShortcuts(true)} title={t('maps_shortcuts', { defaultValue: 'Raccourcis clavier (?)' })}
           aria-label={t('maps_shortcuts', { defaultValue: 'Raccourcis clavier' })}
           className="w-10 h-10 rounded-lg bg-surface-0 border border-border shadow-md flex items-center justify-center text-text-secondary hover:bg-surface-1 transition-colors">

@@ -4,7 +4,8 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { RefObject } from 'react'
-import maplibregl from 'maplibre-gl'
+import type maplibregl from 'maplibre-gl'
+import { Marker } from '../services/canvasMap'
 import type { RouteResult } from '../services/routing'
 import { buildNavRoute, navigate, positionAtDistance, type NavRoute, type NavState } from '../services/navigation'
 
@@ -34,7 +35,7 @@ export function useNavigation(
   const [error, setError] = useState<string | null>(null)
 
   const navRef     = useRef<NavRoute | null>(null)
-  const markerRef  = useRef<maplibregl.Marker | null>(null)
+  const markerRef  = useRef<Marker | null>(null)
   const watchRef   = useRef<number | null>(null)
   const timerRef   = useRef<ReturnType<typeof setInterval> | null>(null)
   const simDistRef = useRef(0)
@@ -89,7 +90,7 @@ export function useNavigation(
     offCntRef.current = 0
     // (Re)crée le marqueur de position.
     markerRef.current?.remove()
-    markerRef.current = new maplibregl.Marker({ element: arrowEl(), rotationAlignment: 'viewport' })
+    markerRef.current = new Marker({ element: arrowEl(), rotationAlignment: 'viewport' })
       .setLngLat(navRef.current.coords[0]).addTo(map)
 
     if (simulate) {

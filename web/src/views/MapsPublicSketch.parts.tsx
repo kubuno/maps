@@ -9,6 +9,7 @@ import 'maplibre-gl/dist/maplibre-gl.css'
 import { api } from '@kubuno/sdk'
 import { DEFAULT_STYLE, geoJsonBounds } from '../services/mapsLayers'
 import { registerThemeProtocol, installThemeImages } from '../services/mapsTheme'
+import { createMap } from '../services/canvasMap'
 import { fromFeatureCollection, renderSketch } from '../services/mapSketch'
 
 export function SketchMap({ token, onName, onStatus }: {
@@ -24,20 +25,13 @@ export function SketchMap({ token, onName, onStatus }: {
     if (!mapDivRef.current || mapRef.current) return
 
     registerThemeProtocol(maplibregl)
-    let map: maplibregl.Map
-    try {
-      map = new maplibregl.Map({
-        container: mapDivRef.current,
-        style: DEFAULT_STYLE,
-        center: [2.3522, 48.8566],
-        zoom: 4,
-        attributionControl: { compact: true },
-      })
-    } catch {
-      // No WebGL: report an error instead of crashing the page.
-      onStatus('error')
-      return
-    }
+    const { map } = createMap({
+      container: mapDivRef.current,
+      style: DEFAULT_STYLE,
+      center: [2.3522, 48.8566],
+      zoom: 4,
+      attributionControl: { compact: true },
+    })
     installThemeImages(map)
     mapRef.current = map
 

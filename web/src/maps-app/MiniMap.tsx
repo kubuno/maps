@@ -3,11 +3,12 @@
 // WITHOUT importing maps' code - maps renders it. Like the rest of maps, points
 // are drawn ON the WebGL canvas (a GeoJSON source + GL circle layer), not as DOM
 // markers. Uses the public OpenFreeMap style (no auth).
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef } from 'react'
 import maplibregl from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import { DEFAULT_STYLE } from '../services/mapsLayers'
 import { registerThemeProtocol, installThemeImages } from '../services/mapsTheme'
+import { createMap, Popup } from '../services/canvasMap'
 
 export interface MapMarker {
   lat: number
@@ -34,25 +35,17 @@ function toFeatureCollection(markers: MapMarker[]) {
 export default function MiniMap({ markers, height = 300 }: { markers: MapMarker[]; height?: number }) {
   const divRef = useRef<HTMLDivElement>(null)
   const mapRef = useRef<maplibregl.Map | null>(null)
-  const [webglError, setWebglError] = useState(false)
 
   useEffect(() => {
     if (!divRef.current || mapRef.current) return
-    let map: maplibregl.Map
-    try {
-      registerThemeProtocol(maplibregl)
-      map = new maplibregl.Map({
-        container: divRef.current,
-        style: DEFAULT_STYLE,
-        center: [5, 30],
-        zoom: 1.1,
-        attributionControl: false,
-      })
-    } catch {
-      // No WebGL (some headless / locked-down browsers) → degrade gracefully.
-      setWebglError(true)
-      return
-    }
+    registerThemeProtocol(maplibregl)
+    const { map } = createMap({
+      container: divRef.current,
+      style: DEFAULT_STYLE,
+      center: [5, 30],
+      zoom: 1.1,
+      attributionControl: false,
+    })
     installThemeImages(map)
     map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right')
 
@@ -89,7 +82,7 @@ export default function MiniMap({ markers, height = 300 }: { markers: MapMarker[
         const f = e.features?.[0]
         const label = (f?.properties as { label?: string } | undefined)?.label
         if (label) {
-          new maplibregl.Popup({ closeButton: false })
+          new Popup({ closeButton: false })
             .setLngLat(e.lngLat)
             .setText(label)
             .addTo(map)
@@ -131,15 +124,5 @@ export default function MiniMap({ markers, height = 300 }: { markers: MapMarker[
     }
   }
 
-  if (webglError) {
-    return (
-      <div
-        style={{ height, width: '100%', borderRadius: 8 }}
-        className="flex items-center justify-center text-sm text-text-tertiary bg-surface-1 border border-border"
-      >
-        Carte indisponible : ce navigateur ne supporte pas WebGL.
-      </div>
-    )
-  }
   return <div ref={divRef} style={{ height, width: '100%', borderRadius: 8, overflow: 'hidden' }} />
 }

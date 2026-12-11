@@ -160,8 +160,7 @@ const en = {
   maps_pick_clear: "Clear the position",
   maps_pick_latitude: "Latitude",
   maps_pick_longitude: "Longitude",
-  maps_pick_no_webgl: "Map unavailable on this browser: enter the coordinates by hand.",
-  maps_no_webgl: "The map needs WebGL, which this browser has disabled. Enable WebGL (or hardware acceleration) and reload the page.",
+  maps_no_webgl_2d: "Simplified mode: WebGL is disabled in this browser (no 3D or globe).",
   maps_pick_unset: "No position chosen",
 }
 
@@ -325,8 +324,7 @@ const fr = {
   maps_pick_clear: "Effacer la position",
   maps_pick_latitude: "Latitude",
   maps_pick_longitude: "Longitude",
-  maps_pick_no_webgl: "Carte indisponible sur ce navigateur : saisissez les coordonnées à la main.",
-  maps_no_webgl: "La carte a besoin de WebGL, désactivé dans ce navigateur. Activez WebGL (ou l’accélération matérielle) puis rechargez la page.",
+  maps_no_webgl_2d: "Mode simplifié : WebGL est désactivé dans ce navigateur (pas de 3D ni de globe).",
   maps_pick_unset: "Aucune position choisie",
 }
 
@@ -490,8 +488,7 @@ const es = {
   maps_pick_clear: "Borrar la posición",
   maps_pick_latitude: "Latitud",
   maps_pick_longitude: "Longitud",
-  maps_pick_no_webgl: "Mapa no disponible en este navegador: introduzca las coordenadas a mano.",
-  maps_no_webgl: "El mapa necesita WebGL, que este navegador tiene desactivado. Active WebGL (o la aceleración por hardware) y recargue la página.",
+  maps_no_webgl_2d: "Modo simplificado: WebGL está desactivado en este navegador (sin 3D ni globo).",
   maps_pick_unset: "Ninguna posición elegida",
 }
 
@@ -655,8 +652,7 @@ const pt = {
   maps_pick_clear: "Limpar a posição",
   maps_pick_latitude: "Latitude",
   maps_pick_longitude: "Longitude",
-  maps_pick_no_webgl: "Mapa indisponível neste navegador: introduza as coordenadas manualmente.",
-  maps_no_webgl: "O mapa precisa de WebGL, que está desativado neste navegador. Ative o WebGL (ou a aceleração por hardware) e recarregue a página.",
+  maps_no_webgl_2d: "Modo simplificado: o WebGL está desativado neste navegador (sem 3D nem globo).",
   maps_pick_unset: "Nenhuma posição escolhida",
 }
 
@@ -820,8 +816,7 @@ const it = {
   maps_pick_clear: "Cancella la posizione",
   maps_pick_latitude: "Latitudine",
   maps_pick_longitude: "Longitudine",
-  maps_pick_no_webgl: "Mappa non disponibile su questo browser: inserisci le coordinate a mano.",
-  maps_no_webgl: "La mappa richiede WebGL, disattivato in questo browser. Attiva WebGL (o l’accelerazione hardware) e ricarica la pagina.",
+  maps_no_webgl_2d: "Modalità semplificata: WebGL è disattivato in questo browser (niente 3D né globo).",
   maps_pick_unset: "Nessuna posizione scelta",
 }
 
@@ -985,8 +980,7 @@ const de = {
   maps_pick_clear: "Position löschen",
   maps_pick_latitude: "Breitengrad",
   maps_pick_longitude: "Längengrad",
-  maps_pick_no_webgl: "Karte in diesem Browser nicht verfügbar: Koordinaten bitte von Hand eingeben.",
-  maps_no_webgl: "Die Karte benötigt WebGL, das in diesem Browser deaktiviert ist. Aktivieren Sie WebGL (oder die Hardwarebeschleunigung) und laden Sie die Seite neu.",
+  maps_no_webgl_2d: "Vereinfachter Modus: WebGL ist in diesem Browser deaktiviert (kein 3D und kein Globus).",
   maps_pick_unset: "Keine Position gewählt",
 }
 
@@ -1150,8 +1144,7 @@ const el = {
   maps_pick_clear: "Καθαρισμός θέσης",
   maps_pick_latitude: "Γεωγραφικό πλάτος",
   maps_pick_longitude: "Γεωγραφικό μήκος",
-  maps_pick_no_webgl: "Ο χάρτης δεν είναι διαθέσιμος σε αυτό το πρόγραμμα περιήγησης: εισαγάγετε τις συντεταγμένες χειροκίνητα.",
-  maps_no_webgl: "Ο χάρτης χρειάζεται WebGL, που είναι απενεργοποιημένο σε αυτό το πρόγραμμα περιήγησης. Ενεργοποιήστε το WebGL (ή την επιτάχυνση υλικού) και φορτώστε ξανά τη σελίδα.",
+  maps_no_webgl_2d: "Απλοποιημένη λειτουργία: το WebGL είναι απενεργοποιημένο σε αυτό το πρόγραμμα περιήγησης (χωρίς 3D και υδρόγειο).",
   maps_pick_unset: "Δεν έχει επιλεγεί θέση",
 }
 
@@ -1315,8 +1308,7 @@ const ru = {
   maps_pick_clear: "Очистить положение",
   maps_pick_latitude: "Широта",
   maps_pick_longitude: "Долгота",
-  maps_pick_no_webgl: "Карта недоступна в этом браузере: введите координаты вручную.",
-  maps_no_webgl: "Для карты нужен WebGL, который отключён в этом браузере. Включите WebGL (или аппаратное ускорение) и перезагрузите страницу.",
+  maps_no_webgl_2d: "Упрощённый режим: WebGL отключён в этом браузере (без 3D и глобуса).",
   maps_pick_unset: "Положение не выбрано",
 }
 
@@ -1480,8 +1472,7 @@ const ar = {
   maps_pick_clear: "مسح الموضع",
   maps_pick_latitude: "خط العرض",
   maps_pick_longitude: "خط الطول",
-  maps_pick_no_webgl: "الخريطة غير متاحة في هذا المتصفّح: أدخل الإحداثيات يدويًا.",
-  maps_no_webgl: "تحتاج الخريطة إلى WebGL، وهو معطّل في هذا المتصفّح. فعّل WebGL (أو تسريع العتاد) ثم أعد تحميل الصفحة.",
+  maps_no_webgl_2d: "الوضع المبسّط: WebGL معطّل في هذا المتصفّح (بدون ثلاثي الأبعاد أو الكرة الأرضية).",
   maps_pick_unset: "لم يتم اختيار أي موضع",
 }
 
@@ -1645,8 +1636,7 @@ const he = {
   maps_pick_clear: "ניקוי המיקום",
   maps_pick_latitude: "קו רוחב",
   maps_pick_longitude: "קו אורך",
-  maps_pick_no_webgl: "המפה אינה זמינה בדפדפן הזה: הזינו את הקואורדינטות ידנית.",
-  maps_no_webgl: "המפה זקוקה ל-WebGL, שמושבת בדפדפן הזה. הפעילו WebGL (או האצת חומרה) וטענו מחדש את הדף.",
+  maps_no_webgl_2d: "מצב פשוט: WebGL מושבת בדפדפן הזה (ללא תלת-ממד וגלובוס).",
   maps_pick_unset: "לא נבחר מיקום",
 }
 
@@ -1810,8 +1800,7 @@ const hi = {
   maps_pick_clear: "स्थिति मिटाएँ",
   maps_pick_latitude: "अक्षांश",
   maps_pick_longitude: "देशांतर",
-  maps_pick_no_webgl: "इस ब्राउज़र में मानचित्र उपलब्ध नहीं: निर्देशांक हाथ से भरें।",
-  maps_no_webgl: "मानचित्र को WebGL चाहिए, जो इस ब्राउज़र में बंद है। WebGL (या हार्डवेयर त्वरण) चालू करें और पेज फिर से लोड करें।",
+  maps_no_webgl_2d: "सरल मोड: इस ब्राउज़र में WebGL बंद है (3D और ग्लोब उपलब्ध नहीं)।",
   maps_pick_unset: "कोई स्थिति नहीं चुनी गई",
 }
 
@@ -1975,8 +1964,7 @@ const zh = {
   maps_pick_clear: "清除位置",
   maps_pick_latitude: "纬度",
   maps_pick_longitude: "经度",
-  maps_pick_no_webgl: "此浏览器无法显示地图：请手动输入坐标。",
-  maps_no_webgl: "地图需要 WebGL，但此浏览器已将其禁用。请启用 WebGL（或硬件加速）后重新加载页面。",
+  maps_no_webgl_2d: "简化模式：此浏览器已禁用 WebGL（无 3D 和地球仪）。",
   maps_pick_unset: "尚未选择位置",
 }
 
@@ -2140,8 +2128,7 @@ const ja = {
   maps_pick_clear: "位置を消去",
   maps_pick_latitude: "緯度",
   maps_pick_longitude: "経度",
-  maps_pick_no_webgl: "このブラウザーでは地図を表示できません。座標を手入力してください。",
-  maps_no_webgl: "地図には WebGL が必要ですが、このブラウザーでは無効になっています。WebGL（またはハードウェア アクセラレーション）を有効にしてページを再読み込みしてください。",
+  maps_no_webgl_2d: "簡易モード: このブラウザーでは WebGL が無効です（3D と地球儀は利用できません）。",
   maps_pick_unset: "位置が未選択です",
 }
 
