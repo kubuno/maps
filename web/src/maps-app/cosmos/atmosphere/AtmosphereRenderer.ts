@@ -35,6 +35,8 @@ export class AtmosphereRenderer {
       uLayerWidth: { value: params.absorptionLayer.width * scale }, uLayerHeight: { value: params.absorptionLayer.height * scale },
       uGround: { value: new THREE.Vector3(...params.groundAlbedo) }, uG: { value: params.mieG },
       uMieScale: { value: name === 'Earth' ? 0.12 : 1 },
+      // Boost only near exact forward scattering, preserving the ordinary day-side appearance.
+      uTransitBoost: { value: name === 'Earth' ? 2.4 : name === 'Venus' ? 0.18 : name === 'Mars' ? 0.12 : 0.2 },
       uCamPos: { value: new THREE.Vector3() }, uSunPos: { value: new THREE.Vector3() },
       uTrans: { value: this.transmittance.texture }, uMulti: { value: this.multiple.texture },
       // Artistically calibrates solar irradiance to the scene's restrained point-light exposure.
@@ -42,7 +44,9 @@ export class AtmosphereRenderer {
     }
     this.mesh = new THREE.Mesh(new THREE.SphereGeometry(radius * top, 48, 24), new THREE.ShaderMaterial({
       uniforms, vertexShader: `varying vec3 vPos; void main(){ vPos=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }`,
-      fragmentShader: atmosphereFragment, transparent: true, depthTest: false, depthWrite: false,
+      // Front faces of the shell always lie in front of their own planet, so depth testing keeps the
+      // shell visible while letting nearer bodies (e.g. the Moon) hide it.
+      fragmentShader: atmosphereFragment, transparent: true, depthTest: true, depthWrite: false,
       blending: THREE.NormalBlending, premultipliedAlpha: false, side: THREE.FrontSide,
     }))
     this.mesh.renderOrder = 2

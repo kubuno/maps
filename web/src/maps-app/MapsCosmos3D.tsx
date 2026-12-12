@@ -482,6 +482,35 @@ export function MapsCosmos3D({
       const sunVisUniforms = () => ({ uVisibility: { value: 1 }, uDirection: { value: 1 }, uLightView: { value: new THREE.Vector3(1, 1, 1).normalize() } })
 
       const sunUniforms = { time: { value: 0 } }
+      const flareOccluderData = new Float32Array(32)
+      const flareOccluderUniforms = {
+        count: { value: 0 }, data: { value: flareOccluderData },
+        scale: { value: new THREE.Vector2(1, 1) },
+      }
+      function addSunOcclusionClip(material: THREE.ShaderMaterial | THREE.MeshBasicMaterial): void {
+        const previousCompile = material.onBeforeCompile
+        material.onBeforeCompile = (shader, webglRenderer) => {
+          previousCompile.call(material, shader, webglRenderer)
+          shader.uniforms.uSunOccluderCount = flareOccluderUniforms.count
+          shader.uniforms.uSunOccluders = flareOccluderUniforms.data
+          shader.uniforms.uSunPixelScale = flareOccluderUniforms.scale
+          const mainPattern = /void\s+main\s*\([^)]*\)\s*\{/
+          shader.fragmentShader = shader.fragmentShader.replace(mainPattern, main => `
+uniform int uSunOccluderCount; uniform vec4 uSunOccluders[8]; uniform vec2 uSunPixelScale;
+bool cosmosSunOccluded() {
+  vec2 pixel = gl_FragCoord.xy * uSunPixelScale;
+  for (int i = 0; i < 8; i++) {
+    if (i >= uSunOccluderCount) break;
+    vec2 delta = pixel - uSunOccluders[i].xy;
+    float radius = uSunOccluders[i].z + 0.8;
+    if (dot(delta, delta) < radius * radius) return true;
+  }
+  return false;
+}
+${main} if (cosmosSunOccluded()) discard;`)
+        }
+        material.customProgramCacheKey = () => 'cosmos-sun-foreground-disc-clip-v2'
+      }
       const sunMaterial = new THREE.ShaderMaterial({
         vertexShader: `varying vec3 vWorld; varying vec3 vNormalView; varying vec3 vNormalWorld; varying vec3 vLayer0; varying vec3 vLayer1; varying vec3 vLayer2;
           uniform float uTime;
@@ -521,6 +550,7 @@ export function MapsCosmos3D({
           uBrightnessOffset: { value: 1.12 }, uBrightness: { value: 0.78 }, uCoreGain: { value: 1 }, ...sunVisUniforms(),
         },
       })
+      addSunOcclusionClip(sunMaterial)
       const sun = new THREE.Mesh(sphereGeo(SUN_RADIUS), sunMaterial)
       scene.add(sun)
 
@@ -544,6 +574,7 @@ export function MapsCosmos3D({
         transparent: true, premultipliedAlpha: true, depthWrite: false, depthTest: true, side: THREE.DoubleSide,
         uniforms: { uViewProjection: { value: new THREE.Matrix4() }, uRadius: { value: 0.52 }, uTint: { value: 0.4 }, uBrightness: { value: 1.3 }, uFalloffColor: { value: 0.65 }, uCamUp: { value: new THREE.Vector3(0, 1, 0) }, uCamPos: { value: new THREE.Vector3() }, ...sunVisUniforms() },
       })
+      addSunOcclusionClip(glowMat)
       {
         const segments = 134, rSphere = SUN_RADIUS * 0.995
         const positions = new Float32Array(3 * 2 * segments)
@@ -593,6 +624,7 @@ export function MapsCosmos3D({
         transparent: true, premultipliedAlpha: true, depthWrite: false, depthTest: true, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
         uniforms: { uViewProjection: { value: new THREE.Matrix4() }, uCamPos: { value: new THREE.Vector3() }, uTime: { value: 0 }, uWidth: { value: 0.03 * SUN_SCALE }, uLength: { value: 0.6 }, uOpacity: { value: 0.05 }, uNoiseFrequency: { value: 6 / SUN_SCALE }, uNoiseAmplitude: { value: 0.4 * SUN_SCALE }, uAlphaBlended: { value: 0.3 }, uHueSpread: { value: 0.2 }, uHue: { value: 0.2 }, ...sunVisUniforms() },
       })
+      addSunOcclusionClip(raysMat)
       {
         const lineCount = 4095, lineLength = 24, R = SUN_RADIUS * 0.995
         const totalVerts = lineCount * lineLength * 2
@@ -648,6 +680,7 @@ export function MapsCosmos3D({
         transparent: true, premultipliedAlpha: true, depthWrite: false, depthTest: true, side: THREE.DoubleSide,
         uniforms: { uViewProjection: { value: new THREE.Matrix4() }, uCamPos: { value: new THREE.Vector3() }, uTime: { value: 0 }, uWidth: { value: 5e-3 }, uAmp: { value: 0.65 }, uOpacity: { value: 0.24 }, uAlphaBlended: { value: 0.65 }, uHueSpread: { value: 0.16 }, uHue: { value: 0 }, uNoiseFrequency: { value: 4 / SUN_SCALE }, uNoiseAmplitude: { value: 0.2 }, ...sunVisUniforms() },
       })
+      addSunOcclusionClip(flaresMat)
       {
         const lineCount = 2047, lineLength = 16, R = SUN_RADIUS * 0.995
         const totalVerts = lineCount * lineLength * 2
@@ -684,10 +717,23 @@ export function MapsCosmos3D({
       // Per-frame Sun update: bake cube + feed camera uniforms into each pass.
       const _sunView = new THREE.Matrix4(), _sunVP = new THREE.Matrix4(), _sunCamUp = new THREE.Vector3(), _sunCamPos = new THREE.Vector3()
       const _sunNDC = new THREE.Vector3(), _flareDir = new THREE.Vector3()
-      const ECL_OFFSETS: [number, number][] = [[0, 0], [0.75, 0], [0.53, 0.53], [0, 0.75], [-0.53, 0.53], [-0.75, 0], [-0.53, -0.53], [0, -0.75], [0.53, -0.53]]
-      const _eclR = new THREE.Vector3(), _eclU = new THREE.Vector3(), _eclT = new THREE.Vector3()
-      const flareRay = new THREE.Raycaster()
+      const _eclT = new THREE.Vector3()
+      const flareBufferSize = new THREE.Vector2()
+      const sunOverlappingBodies: { x: number; y: number; radius: number; score: number }[] = []
       let flareVis = 1, eclVis = 0, lastOccluder: THREE.Object3D | null = null
+
+      function visibleSunFraction(sunRadiusPx: number, bodyRadiusPx: number, separationPx: number): number {
+        const sunR = Math.max(sunRadiusPx, 1e-4), bodyR = Math.max(bodyRadiusPx, 0)
+        if (separationPx >= sunR + bodyR) return 1
+        if (bodyR >= sunR + separationPx) return 0
+        if (sunR >= bodyR + separationPx) return 1 - (bodyR * bodyR) / (sunR * sunR)
+        const d = Math.max(separationPx, 1e-4)
+        const a = Math.acos(THREE.MathUtils.clamp((d * d + sunR * sunR - bodyR * bodyR) / (2 * d * sunR), -1, 1))
+        const b = Math.acos(THREE.MathUtils.clamp((d * d + bodyR * bodyR - sunR * sunR) / (2 * d * bodyR), -1, 1))
+        const radicand = Math.max(0, (-d + sunR + bodyR) * (d + sunR - bodyR) * (d - sunR + bodyR) * (d + sunR + bodyR))
+        const overlap = sunR * sunR * a + bodyR * bodyR * b - 0.5 * Math.sqrt(radicand)
+        return THREE.MathUtils.clamp(1 - overlap / (Math.PI * sunR * sunR), 0, 1)
+      }
 
       function updateSunFX() {
         const t = sunUniforms.time.value
@@ -709,39 +755,51 @@ export function MapsCosmos3D({
         const dSun = _sunCamPos.length()
         const pxF = H / (2 * Math.tan(deg(camera.fov / 2)))
         const sunPx = SUN_RADIUS / Math.max(dSun, 1) * pxF
-        let visTarget = 0, seenFrac = 1
-        if (!behind) {
-          const meshes = selectables.filter(s => !s.sun).map(s => s.mesh)
-          _eclR.setFromMatrixColumn(camera.matrixWorld, 0); _eclU.setFromMatrixColumn(camera.matrixWorld, 1)
-          let seen = 0
-          for (const [ox, oy] of ECL_OFFSETS) {
-            _eclT.set(0, 0, 0).addScaledVector(_eclR, ox * SUN_RADIUS * 0.75).addScaledVector(_eclU, oy * SUN_RADIUS * 0.75)
-            _flareDir.copy(_eclT).sub(_sunCamPos)
-            const dist = _flareDir.length()
-            flareRay.set(_sunCamPos, _flareDir.normalize()); flareRay.far = Math.max(dist - SUN_RADIUS, 0.1)
-            if (flareRay.intersectObjects(meshes, false).length === 0) seen++
-          }
-          seenFrac = seen / ECL_OFFSETS.length; visTarget = Math.sqrt(seenFrac)
-        }
+        let seenFrac = 1, dominantRadiusRatio = 0
+        lastOccluder = null
+        sunOverlappingBodies.length = 0
         if (!behind) {
           const HW = W / 2, HH = H / 2
           const sx = _sunNDC.x * HW, sy = _sunNDC.y * HH
-          let domPen = 0, domMesh: THREE.Object3D | null = null
           for (const sSel of selectables) {
             if (sSel.sun) continue
             sSel.mesh.getWorldPosition(_eclT)
-            const dBody = _eclT.distanceTo(camera.position)
+            const dBody = _eclT.distanceTo(_sunCamPos)
             if (dBody >= dSun) continue
+            const dCamera = _eclT.distanceTo(camera.position)
             _eclT.project(camera); if (_eclT.z > 1) continue
-            const bPx = sSel.rad / Math.max(dBody, 0.1) * pxF
-            const sep = Math.hypot(_eclT.x * HW - sx, _eclT.y * HH - sy)
-            const pen = (sunPx + bPx - sep) / (2 * sunPx)
-            if (pen > domPen) { domPen = pen; domMesh = sSel.mesh }
+            // Angular sizes are measured from the observer, not from the Sun.
+            const bPx = sSel.rad / Math.sqrt(Math.max(dCamera * dCamera - sSel.rad * sSel.rad, 0.01)) * pxF
+            const separation = Math.hypot(_eclT.x * HW - sx, _eclT.y * HH - sy)
+            const visible = visibleSunFraction(sunPx, bPx, separation)
+            if (visible < 0.999) sunOverlappingBodies.push({
+              x: (_eclT.x * 0.5 + 0.5) * W,
+              y: (_eclT.y * 0.5 + 0.5) * H,
+              radius: bPx,
+              score: separation - bPx,
+            })
+            if (visible < seenFrac) {
+              seenFrac = visible
+              dominantRadiusRatio = bPx / Math.max(sunPx, 1e-4)
+              lastOccluder = visible < 1 ? sSel.mesh : null
+            }
           }
-          if (domMesh) lastOccluder = domMesh
         }
-        flareVis += (visTarget - flareVis) * 0.2
-        const eclTarget = (!behind && lastOccluder) ? 1 - THREE.MathUtils.smoothstep(seenFrac, 0.02, 0.22) : 0
+        sunOverlappingBodies.sort((a, b) => a.score - b.score)
+        flareOccluderUniforms.count.value = Math.min(sunOverlappingBodies.length, 8)
+        flareOccluderUniforms.data.value.fill(0)
+        for (let i = 0; i < flareOccluderUniforms.count.value; i++) {
+          const body = sunOverlappingBodies[i], offset = i * 4
+          flareOccluderUniforms.data.value[offset] = body.x
+          flareOccluderUniforms.data.value[offset + 1] = body.y
+          flareOccluderUniforms.data.value[offset + 2] = body.radius
+        }
+        renderer.getDrawingBufferSize(flareBufferSize)
+        flareOccluderUniforms.scale.value.set(W / flareBufferSize.x, H / flareBufferSize.y)
+        const visTarget = behind ? 0 : seenFrac
+        flareVis += (visTarget - flareVis) * 0.24
+        const coronaFit = dominantRadiusRatio > 0.72 && dominantRadiusRatio < 1.55 && seenFrac < 0.03
+        const eclTarget = !behind && coronaFit ? 1 : 0
         eclVis += (eclTarget - eclVis) * 0.08
 
         const closeFade = flareParams.nearFade + (1 - flareParams.nearFade) * THREE.MathUtils.smoothstep(dSun, 18, 90)
@@ -784,18 +842,17 @@ export function MapsCosmos3D({
           el.mat.opacity = opacity * ghostKill
         }
 
-        if (eclVis > 0.02 && lastOccluder) {
+        if (eclVis > 0.02 && lastOccluder && coronaFit) {
           const sBody = selectables.find(b => b.mesh === lastOccluder)
           const occRad = sBody ? sBody.rad : 1
           lastOccluder.getWorldPosition(_eclT)
           const dOcc = _eclT.distanceTo(camera.position)
-          const occPx = occRad / Math.max(dOcc, 0.1) * pxF
           _flareDir.copy(_eclT).sub(camera.position).normalize()
           const dSpr = Math.min(dOcc + occRad * 2.5, dSun - SUN_RADIUS * 1.2)
           eclipseCorona.position.copy(camera.position).addScaledVector(_flareDir, dSpr)
-          const w = (occPx * 2.06 / 0.28) * dSpr / pxF
+          const w = (sunPx * 2.06 / 0.28) * dSpr / pxF
           eclipseCorona.scale.set(w, w, 1); eclipseCorona.quaternion.copy(camera.quaternion)
-          coronaMat.uniforms.uGain.value = 0.9 * eclVis * flareParams.brightness
+          coronaMat.uniforms.uGain.value = 0.45 * eclVis * flareParams.brightness
           eclipseCorona.visible = true
         } else eclipseCorona.visible = false
 
@@ -851,6 +908,7 @@ export function MapsCosmos3D({
       }
       const addFlareEl = (tex: THREE.Texture, px: number, d: number, color: number, opacity: number, kind: string, stretchX = 1, stretchY = 1) => {
         const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthTest: false, depthWrite: false, blending: THREE.AdditiveBlending, color: new THREE.Color(color), opacity: 0 })
+        addSunOcclusionClip(mat)
         const mesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), mat)
         mesh.renderOrder = flareElements.length; flareScene.add(mesh)
         flareElements.push({ mesh, mat, px, d, baseOpacity: opacity, kind, stretchX, stretchY })
@@ -879,6 +937,7 @@ export function MapsCosmos3D({
         transparent: true, depthTest: true, depthWrite: false, blending: THREE.AdditiveBlending,
       })
       const eclipseCorona = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), coronaMat)
+      addSunOcclusionClip(coronaMat)
       eclipseCorona.visible = false; eclipseCorona.renderOrder = 5; scene.add(eclipseCorona)
 
       /* ---------------------------------------------- atmospheres & rings */
@@ -1141,7 +1200,7 @@ float gg_noise(vec2 p){ vec2 i = floor(p), f = fract(p); vec2 u = f*f*(3.0-2.0*f
       }
 
       /* -------------------------------------- cloud & ring cast shadows */
-      const cloudShadowUpdates: { mesh: THREE.Object3D; vec: THREE.Vector3 }[] = []
+      const cloudShadowUpdates: { mesh: THREE.Object3D; vec: THREE.Vector3; view?: THREE.Vector3 }[] = []
       function addCloudShadows(mat: THREE.MeshStandardMaterial, cloudTex: THREE.Texture, mesh: THREE.Object3D, strength = 0.5, height = 0.04, drift = 0.06, windMix = 0, nightLights = false) {
         const sunObj = { value: new THREE.Vector3(1, 0, 0) }
         cloudShadowUpdates.push({ mesh, vec: sunObj.value })
@@ -1171,20 +1230,29 @@ uniform sampler2D uCloudMap; uniform vec3 uSunObj; uniform float uCloudTime; var
         }
         mat.needsUpdate = true
       }
-      function addRingShadow(mat: THREE.MeshBasicMaterial, ringsMesh: THREE.Object3D, planetRadius: number) {
+      function addRingShadow(mat: THREE.MeshBasicMaterial, ringsMesh: THREE.Object3D, planetRadius: number, backlitPhase = false) {
         const sunObj = { value: new THREE.Vector3(1, 0, 0) }
-        cloudShadowUpdates.push({ mesh: ringsMesh, vec: sunObj.value })
+        const ringCamera = { value: new THREE.Vector3(0, 0, 1) }
+        cloudShadowUpdates.push({ mesh: ringsMesh, vec: sunObj.value, ...(backlitPhase ? { view: ringCamera.value } : {}) })
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         mat.onBeforeCompile = (sh: any) => {
           sh.uniforms.uSunObj = sunObj; sh.uniforms.uPlanetR = { value: planetRadius }
+          if (backlitPhase) sh.uniforms.uRingCamera = ringCamera
           sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vObjPos;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvObjPos = position;')
           sh.fragmentShader = sh.fragmentShader
             .replace('#include <common>', `#include <common>
-uniform vec3 uSunObj; uniform float uPlanetR; varying vec3 vObjPos;`)
+uniform vec3 uSunObj; uniform float uPlanetR; ${backlitPhase ? 'uniform vec3 uRingCamera;' : ''} varying vec3 vObjPos;`)
             .replace('#include <map_fragment>', `#include <map_fragment>
 {
   vec3 d = normalize(uSunObj - vObjPos); float tStar = -dot(vObjPos, d);
   if (tStar > uPlanetR * 0.25) { float dPerp = sqrt(max(dot(vObjPos, vObjPos) - tStar * tStar, 0.0)); float shade = smoothstep(uPlanetR * 0.96, uPlanetR * 1.08, dPerp); diffuseColor.rgb *= 0.22 + 0.78 * shade; }
+  ${backlitPhase ? `
+  vec3 L = normalize(uSunObj - vObjPos); vec3 V = normalize(uRingCamera - vObjPos);
+  float forward = pow(max(dot(-L, V), 0.0), 10.0);
+  float incidence = 0.18 + 0.42 * abs(L.z);
+  float ringLuma = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722));
+  float density = 1.0 - smoothstep(0.12, 0.5, ringLuma);
+  diffuseColor.rgb *= (incidence + 1.65 * forward) * mix(1.0, 0.58, density);` : ''}
 }`)
         }
         mat.needsUpdate = true
@@ -1286,7 +1354,8 @@ uniform vec3 uSunObj; uniform float uPlanetR; varying vec3 vObjPos;`)
           material = m
         } else if (p.name.startsWith('V')) {
           // The cloud deck is the visible surface; radar terrain stays hidden.
-          material = new THREE.MeshStandardMaterial({ color: 0xf0dda0, roughness: 1, metalness: 0 })
+          // Keep ambient scene light from lifting the unlit deck to grey; the atmosphere shader lights it.
+          material = new THREE.MeshBasicMaterial({ color: 0x080704 })
         } else if (p.gas) {
           material = gasGiantMaterial(null, p.gas, p.name)
         } else {
@@ -1333,11 +1402,11 @@ uniform vec3 uSunObj; uniform float uPlanetR; varying vec3 vObjPos;`)
           const geo = new THREE.RingGeometry(inner, outer, 128, 1)
           const uv = geo.attributes.uv, posA = geo.attributes.position
           for (let i = 0; i < uv.count; i++) { const x = posA.getX(i), y = posA.getY(i); uv.setXY(i, (Math.hypot(x, y) - inner) / (outer - inner), 0.5) }
-          const ringMat = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide, transparent: true, depthWrite: false, opacity: R.opacity ?? 1 })
+          const ringMat = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide, transparent: true, depthTest: true, depthWrite: false, opacity: R.opacity ?? 1 })
           if (R.texture) lodEntries.push(lodTexture(R.texture, {}, mapApplier(ringMat as never, 'map')))
           else ringMat.map = makeRingTexture(R.style!, R.color!)
           const rings = new THREE.Mesh(geo, ringMat); rings.rotation.x = Math.PI / 2; rings.renderOrder = 1; mesh.add(rings)
-          addRingShadow(ringMat, rings, rad)
+          addRingShadow(ringMat, rings, rad, p.name === 'Saturne')
         }
 
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -1555,7 +1624,11 @@ uniform vec3 uSunObj; uniform float uPlanetR; varying vec3 vObjPos;`)
           g.mesh.updateWorldMatrix(true, false)
           g.vec.copy(g.mesh.worldToLocal(_volB.set(0, 0, 0)))
         }
-        for (const s of cloudShadowUpdates) { s.mesh.updateWorldMatrix(true, false); s.vec.copy(s.mesh.worldToLocal(_volB.set(0, 0, 0))) }
+        for (const s of cloudShadowUpdates) {
+          s.mesh.updateWorldMatrix(true, false)
+          s.vec.copy(s.mesh.worldToLocal(_volB.set(0, 0, 0)))
+          if (s.view) s.view.copy(s.mesh.worldToLocal(_volA.copy(camera.position)))
+        }
 
         bodies.forEach((b, i) => {
           b.mesh.getWorldPosition(worldPos)

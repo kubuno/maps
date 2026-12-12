@@ -25,7 +25,7 @@ void main(){ vec3 sum=vec3(0.0); const int N=64;
 
 export const atmosphereFragment = `precision highp float;
 uniform vec3 uCamPos,uSunPos,uBetaR,uBetaM,uBetaS,uBetaA,uGround; uniform sampler2D uTrans,uMulti;
-uniform float uBottom,uTop,uHR,uHM,uLayerWidth,uLayerHeight,uG,uSunPower,uVenus,uMieScale;
+uniform float uBottom,uTop,uHR,uHM,uLayerWidth,uLayerHeight,uG,uSunPower,uVenus,uMieScale,uTransitBoost;
 varying vec3 vPos;
 vec2 hit(vec3 o,vec3 d,float r){float b=dot(o,d),c=dot(o,o)-r*r,h=b*b-c;if(h<0.0)return vec2(1e20,-1e20);h=sqrt(h);return vec2(-b-h,-b+h);}
 vec3 transToSpace(vec3 p,vec3 d){ float r=length(p),mu=dot(p/r,d); return texture2D(uTrans,vec2(mu*0.5+0.5,clamp((r-uBottom)/(uTop-uBottom),0.0,1.0))).rgb; }
@@ -33,22 +33,35 @@ float absDensity(float h){return max(0.0,1.0-abs(h-uLayerHeight)/max(uLayerWidth
 void main(){ vec3 rd=normalize(vPos-uCamPos); vec2 outer=hit(uCamPos,rd,uTop); float a=max(outer.x,0.0), b=outer.y; if(b<=a)discard;
  vec2 inner=hit(uCamPos,rd,uBottom); bool ground=inner.y>max(inner.x,0.0); if(ground)b=min(b,max(inner.x,0.0)); if(b<=a)discard;
  const int N=24; float ds=(b-a)/float(N); vec3 viewT=vec3(1.0), scatter=vec3(0.0), sun=normalize(uSunPos);
+ float closestT=max(-dot(uCamPos,rd),0.0); float impact=length(uCamPos+rd*closestT); float farLightPath=0.0;
  for(int i=0;i<N;i++){ vec3 p=uCamPos+rd*(a+(float(i)+0.5)*ds); float h=max(length(p)-uBottom,0.0); float dr=exp(-h/uHR),dm=exp(-h/uHM),da=absDensity(h);
   vec3 ext=uBetaR*dr+uBetaM*dm+uBetaA*da; vec3 radial=normalize(p); float mu=dot(radial,sun); vec3 ts=transToSpace(p,sun); float shadow=1.0;
   float along=dot(p,sun); float perp=length(p-sun*along); if(along<0.0 && perp<uBottom)shadow=0.0;
   float ct=dot(rd,sun),pr=0.0596831*(1.0+ct*ct),den=max(1.0+uG*uG-2.0*uG*ct,0.02),pm=(1.0-uG*uG)/(12.56637*pow(den,1.5));
-  vec3 source=(uBetaR*dr*pr+uBetaS*dm*pm*uMieScale)*ts*shadow;
+  // Forward Mie scattering produces a narrow aureole when the Sun is behind the body.
+  float transitMie = uMieScale + uTransitBoost * pow(max(ct, 0.0), 10.0);
+  vec3 source=(uBetaR*dr*pr+uBetaS*dm*pm*transitMie)*ts*shadow;
+  // A small refractive-style limb term preserves the thin transit aureole that
+  // pure scattering loses when the grazing view transmittance approaches zero.
+  farLightPath += exp(-h/max(uHR*2.0,1e-5))*smoothstep(-0.02,0.08,mu)*shadow*ds/max(uHR,1e-5);
   vec3 ms=texture2D(uMulti,vec2(mu*0.5+0.5,clamp(h/(uTop-uBottom),0.0,1.0))).rgb;
   float sunLit=shadow*smoothstep(-0.02,0.08,mu);
   scatter+=viewT*(source+ms*(uBetaR*dr+uBetaS*dm*uMieScale)*sunLit)*uSunPower*ds;
   viewT*=exp(-ext*ds);
  }
+ float transitPhase=pow(max(dot(rd,sun),0.0),12.0);
+ float limbWidth=max(uHR*3.2,fwidth(impact)*1.35);
+ float limbBand=exp(-pow((impact-uBottom)/max(limbWidth,1e-5),2.0));
+ float aureoleStrength=transitPhase*limbBand*min(farLightPath,2.0)*uTransitBoost*uSunPower*2.5;
+ float altitudeMix=smoothstep(0.0,uHR*2.0,impact-uBottom);
+ vec3 aureole=mix(vec3(1.0,0.24,0.10),vec3(0.12,0.38,1.0),altitudeMix)*aureoleStrength;
+ scatter+=aureole;
  float alpha=clamp(1.0-dot(viewT,vec3(0.333333)),0.0,0.995);
  if(uVenus>0.5 && ground){
   vec3 surface=uCamPos+rd*max(inner.x,0.0); vec3 surfaceNormal=normalize(surface); vec3 lightDir=normalize(uSunPos-surface);
   float mu=dot(surfaceNormal,lightDir); float wrap=0.12*smoothstep(-0.22,0.03,mu); float illumination=max(mu,0.0)+wrap;
-  vec3 cloudDeck=uGround*(0.025+0.82*illumination); float deckAlpha=clamp(alpha,0.12,0.45);
-  scatter=scatter*0.15+cloudDeck*deckAlpha; alpha=deckAlpha;
+  vec3 cloudDeck=uGround*(0.025+0.82*illumination); float deckAlpha=clamp(alpha,0.28,0.82);
+  scatter=scatter*0.15+aureole*0.85+cloudDeck*deckAlpha; alpha=deckAlpha;
  }
  if(ground)alpha=min(alpha,0.78); if(alpha<0.001 && max(max(scatter.r,scatter.g),scatter.b)<0.001)discard;
  gl_FragColor=vec4(scatter/max(alpha,0.001),alpha); }`
