@@ -11,7 +11,7 @@ number at release time, and CI publishes that section as the GitHub Release note
 
 ### Changed
 
-- **The 3D solar system view looks more realistic.** Every planet and moon is now lit from the Sun with a soft day/night boundary; the Earth shows city lights only on its night side, a sun glint on the oceans and a thin atmosphere that turns reddish at twilight; Saturn casts its shadow on its rings and the rings on the planet; stars keep a steady size.
+- **The 3D solar system view looks more realistic.** Every planet and moon is now lit from the Sun with a soft day/night boundary; the Earth shows city lights only on its night side, a sun glint on the oceans and a thin atmosphere that turns reddish at twilight; Saturn casts its shadow on its rings and the rings on the planet; stars keep a steady size. Atmospheres now scatter sunlight: a blue limb on the Earth that reddens at twilight, a glowing crescent when a planet is seen against the Sun, and Venus wrapped in its cloud deck. The gas giants have no hard edge any more: their limb fades into a thin haze, their bands drift slowly at different speeds, Uranus is a pale, almost featureless disc and Neptune a deep blue one.
 
 - **The mobile app's internals are reorganised per screen, with no visible change.** The Android and iOS app code is split into one module per screen (home, search, place card, directions, navigation, library, account), plus the app state, the data publishing and the event routing, and its tests moved with their screens. The app looks and behaves exactly as before.
 

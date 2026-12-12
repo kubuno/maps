@@ -880,28 +880,89 @@ export function MapsCosmos3D({
       eclipseCorona.visible = false; eclipseCorona.renderOrder = 5; scene.add(eclipseCorona)
 
       /* ---------------------------------------------- atmospheres & rings */
-      const ATMOSPHERES: Record<string, { color: number; intensity: number; h: number }> = {
-        'Vénus': { color: 0xe6c98a, intensity: 1.9, h: 1.028 }, 'Terre': { color: 0x6fa8ff, intensity: 0.42, h: 1.030 },
-        'Mars': { color: 0xd8a27a, intensity: 0.30, h: 1.018 }, 'Jupiter': { color: 0xd8c0a0, intensity: 0.40, h: 1.015 },
-        'Saturne': { color: 0xe8d8b0, intensity: 0.35, h: 1.015 }, 'Uranus': { color: 0xa8e0e8, intensity: 0.50, h: 1.020 }, 'Neptune': { color: 0x7090ff, intensity: 0.55, h: 1.022 },
+      interface AtmosphereParams {
+        outer: number; scaleHeight: number; betaRayleigh: [number, number, number]
+        betaMie: [number, number, number]; mieG: number; strength: number
       }
-      function makeAtmosphere(rad: number, { color, intensity, h }: { color: number; intensity: number; h: number }) {
+      const ATMOSPHERES: Record<string, AtmosphereParams> = {
+        'Vénus': { outer: 1.14, scaleHeight: 0.15, betaRayleigh: [0.05, 0.07, 0.10], betaMie: [2.2, 1.65, 0.72], mieG: 0.78, strength: 2.1 },
+        'Terre': { outer: 1.035, scaleHeight: 0.035, betaRayleigh: [1.0, 2.8, 7.5], betaMie: [0.16, 0.16, 0.17], mieG: 0.76, strength: 2.8 },
+        'Mars': { outer: 1.025, scaleHeight: 0.009, betaRayleigh: [0.16, 0.09, 0.055], betaMie: [1.15, 0.58, 0.32], mieG: 0.72, strength: 2.2 },
+        'Jupiter': { outer: 1.018, scaleHeight: 0.012, betaRayleigh: [0.18, 0.13, 0.09], betaMie: [0.34, 0.25, 0.16], mieG: 0.72, strength: 1.4 },
+        'Saturne': { outer: 1.018, scaleHeight: 0.012, betaRayleigh: [0.16, 0.12, 0.08], betaMie: [0.42, 0.31, 0.17], mieG: 0.74, strength: 1.5 },
+        'Uranus': { outer: 1.018, scaleHeight: 0.012, betaRayleigh: [0.20, 0.48, 0.62], betaMie: [0.10, 0.20, 0.26], mieG: 0.76, strength: 1.35 },
+        'Neptune': { outer: 1.018, scaleHeight: 0.012, betaRayleigh: [0.12, 0.40, 1.0], betaMie: [0.05, 0.18, 0.42], mieG: 0.74, strength: 1.5 },
+      }
+      interface AtmosphereEntry {
+        mesh: THREE.Mesh
+        camPos: THREE.Vector3
+        sunPos: THREE.Vector3
+      }
+      const atmosphereEntries: AtmosphereEntry[] = []
+      function makeAtmosphere(rad: number, params: AtmosphereParams) {
+        const camPos = new THREE.Vector3()
+        const sunPos = new THREE.Vector3()
         const mat = new THREE.ShaderMaterial({
-          uniforms: { uColor: { value: new THREE.Color(color) }, uI: { value: intensity }, uMuLimb: { value: Math.sqrt(1 - 1 / (h * h)) } },
-          vertexShader: `varying vec3 vNormal; varying vec3 vView; varying vec3 vWorldN; varying vec3 vWorldPos;
-            void main(){ vNormal = normalize(normalMatrix * normal); vWorldN = normalize(mat3(modelMatrix) * normal);
-              vec4 wp = modelMatrix * vec4(position, 1.0); vWorldPos = wp.xyz; vec4 mv = viewMatrix * wp; vView = normalize(-mv.xyz); gl_Position = projectionMatrix * mv; }`,
-          fragmentShader: `uniform vec3 uColor; uniform float uI; uniform float uMuLimb; varying vec3 vNormal; varying vec3 vView; varying vec3 vWorldN; varying vec3 vWorldPos;
-            void main(){ float mu = clamp(dot(normalize(vNormal), normalize(vView)), 0.0, 1.0);
-              float a = (mu < uMuLimb) ? pow(smoothstep(0.0, uMuLimb, mu), 1.6) : exp(-(mu - uMuLimb) * 7.0);
-              float sunDot = dot(normalize(-vWorldPos), normalize(vWorldN));
-              float lit = smoothstep(-0.12, 0.24, sunDot);
-              float twilight = 1.0 - smoothstep(0.02, 0.42, sunDot);
-              vec3 col = mix(uColor, vec3(1.0, 0.30, 0.12), twilight * 0.72);
-              gl_FragColor = vec4(col, a * lit * uI); }`,
-          transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+          uniforms: {
+            uCamPos: { value: camPos }, uSunPos: { value: sunPos }, uPlanetR: { value: rad },
+            uAtmosR: { value: rad * params.outer }, uScaleHeight: { value: rad * params.scaleHeight },
+            uBetaR: { value: new THREE.Vector3(...params.betaRayleigh) }, uBetaM: { value: new THREE.Vector3(...params.betaMie) },
+            uMieG: { value: params.mieG }, uStrength: { value: params.strength },
+          },
+          vertexShader: `varying vec3 vAtmosPos; void main(){ vAtmosPos = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+          fragmentShader: `precision highp float;
+            uniform vec3 uCamPos, uSunPos, uBetaR, uBetaM;
+            uniform float uPlanetR, uAtmosR, uScaleHeight, uMieG, uStrength;
+            varying vec3 vAtmosPos;
+            vec2 sphereHit(vec3 ro, vec3 rd, float radius) {
+              float b = dot(ro, rd); float c = dot(ro, ro) - radius * radius;
+              float h = b * b - c; if (h < 0.0) return vec2(1e20, -1e20);
+              h = sqrt(h); return vec2(-b - h, -b + h);
+            }
+            void main() {
+              vec3 rd = normalize(vAtmosPos - uCamPos);
+              vec2 outerHit = sphereHit(uCamPos, rd, uAtmosR);
+              float t0 = max(outerHit.x, 0.0); float t1 = outerHit.y;
+              if (t1 <= t0) discard;
+              vec2 innerHit = sphereHit(uCamPos, rd, uPlanetR);
+              if (innerHit.x > t0) t1 = min(t1, innerHit.x);
+              if (t1 <= t0) discard;
+              float ds = (t1 - t0) / 12.0;
+              float tauView = 0.0; vec3 scatter = vec3(0.0);
+              vec3 extinction = uBetaR + uBetaM;
+              for (int i = 0; i < 12; i++) {
+                vec3 p = uCamPos + rd * (t0 + (float(i) + 0.5) * ds);
+                float altitude = max(length(p) - uPlanetR, 0.0);
+                float density = exp(-altitude / max(uScaleHeight, 0.0001));
+                vec3 radial = normalize(p); vec3 lightDir = normalize(uSunPos - p); float muSun = dot(radial, lightDir);
+                float toSun = max(-dot(p, lightDir), 0.0);
+                float perp2 = max(dot(p, p) - toSun * toSun, 0.0);
+                float sunVisible = smoothstep(uPlanetR * 0.997, uPlanetR * 1.012, sqrt(perp2));
+                sunVisible = mix(1.0, sunVisible, step(0.0001, toSun));
+                float tauSun = min(density * uScaleHeight / max(muSun, 0.06), 12.0);
+                vec3 transSun = exp(-extinction * tauSun) * sunVisible;
+                vec3 transView = exp(-extinction * tauView);
+                float cosTheta = clamp(dot(lightDir, rd), -1.0, 1.0);
+                float phaseR = 0.0596831 * (1.0 + cosTheta * cosTheta);
+                float denom = max(1.0 + uMieG * uMieG - 2.0 * uMieG * cosTheta, 0.015);
+                float phaseM = (1.0 - uMieG * uMieG) / (12.56637 * pow(denom, 1.5));
+                vec3 source = uBetaR * phaseR + uBetaM * phaseM;
+                scatter += transView * transSun * source * density * ds * uStrength;
+                tauView += density * ds;
+              }
+              // The shell contributes scattered light only. Extinction here
+              // would darken the background and planet through alpha blending.
+              gl_FragColor = vec4(scatter, 1.0);
+              #include <tonemapping_fragment>
+              #include <colorspace_fragment>
+            }`,
+          transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, premultipliedAlpha: true, toneMapped: true,
         })
-        const shell = new THREE.Mesh(new THREE.SphereGeometry(rad * h, 64, 32), mat); shell.renderOrder = 1; return shell
+        const shell = new THREE.Mesh(new THREE.SphereGeometry(rad * params.outer, 48, 24), mat)
+        shell.renderOrder = 2
+        shell.frustumCulled = true
+        atmosphereEntries.push({ mesh: shell, camPos, sunPos })
+        return shell
       }
       function makeRingTexture(style: string, [r, g, b]: number[]) {
         const cv = document.createElement('canvas'); cv.width = 256; cv.height = 1
@@ -932,15 +993,55 @@ export function MapsCosmos3D({
 
       /* ------------------------------------------ gas giants: moving gas */
       const gasTime = { value: 0 }
+      const gasSunLookup = new WeakMap<THREE.Material, THREE.Vector3>()
+      const gasSunUpdates: { mesh: THREE.Object3D; vec: THREE.Vector3 }[] = []
+      function venusCloudMaterial() {
+        const mat = new THREE.MeshStandardMaterial({ roughness: 0.96, metalness: 0 })
+        mat.onBeforeCompile = (shader: THREE.WebGLProgramParametersWithUniforms) => {
+          shader.uniforms.uVenusTime = gasTime
+          shader.fragmentShader = shader.fragmentShader
+            .replace('#include <common>', '#include <common>\nuniform float uVenusTime;')
+            .replace('#include <map_fragment>', [
+              '{',
+              '  vec2 cloudUv = vMapUv + vec2(uVenusTime * 0.00012, 0.0);',
+              '  float cloudTone = 0.0;',
+              '  for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {',
+              '    vec2 tapUv = cloudUv + vec2(float(x), float(y)) * 0.018;',
+              '    vec3 sampleColor = texture2D(map, tapUv).rgb;',
+              '    cloudTone += dot(sampleColor, vec3(0.2126, 0.7152, 0.0722)) / 9.0;',
+              '  }',
+              '  float cloudWave = sin(cloudUv.x * 47.0 + sin(cloudUv.y * 19.0 + uVenusTime * 0.002)) * 0.025;',
+              '  diffuseColor.rgb *= vec3(0.96, 0.82, 0.58) * (0.92 + cloudTone * 0.12 + cloudWave);',
+              '}',
+            ].join('\n'))
+        }
+        return mat
+      }
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      function gasGiantMaterial(map: THREE.Texture | null, { jets, speed, swirl }: { jets: number; speed: number; swirl: number }) {
-        const mat = new THREE.MeshStandardMaterial({ map, roughness: 1, metalness: 0 })
+      function gasGiantMaterial(map: THREE.Texture | null, { jets, speed, swirl }: { jets: number; speed: number; swirl: number }, bodyName: string) {
+        const mat = new THREE.MeshStandardMaterial({ map, roughness: 1, metalness: 0, transparent: true, depthWrite: true })
+        const gasSun = { value: new THREE.Vector3(1, 0, 0) }
+        gasSunLookup.set(mat, gasSun.value)
+        const bandStrength = bodyName === 'Uranus' ? 0.002 : bodyName === 'Neptune' ? 0.014 : 0.018
+        const turbulence = bodyName === 'Uranus' ? 0 : bodyName === 'Neptune' ? 0.00035 : 0.004
+        // UV x follows longitude and y follows latitude: broad longitudinal
+        // streaks come from low x frequency and finer latitude frequency.
+        const noiseUv = bodyName === 'Neptune' ? 'vec2(2.0, 40.0)' : 'vec2(16.0, 16.0)'
+        const methaneStreak = bodyName === 'Neptune'
+          ? 'float methane = smoothstep(0.70, 0.82, gg_noise(guv * vec2(74.0, 28.0) + vec2(0.0, uGasTime * 0.003))); diffuseColor.rgb += vec3(0.035, 0.05, 0.07) * methane;'
+          : ''
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         mat.onBeforeCompile = (sh: any) => {
           sh.uniforms.uGasTime = gasTime
+          sh.uniforms.uGasSun = gasSun
+          sh.vertexShader = sh.vertexShader
+            .replace('#include <common>', '#include <common>\nvarying vec3 vGasNormal; varying vec3 vGasView; varying vec3 vGasPosition;')
+            .replace('#include <begin_vertex>', '#include <begin_vertex>\nvGasNormal = normalize(normalMatrix * normal); vGasPosition = position;')
+            .replace('#include <project_vertex>', '#include <project_vertex>\nvGasView = normalize(-mvPosition.xyz);')
           sh.fragmentShader = sh.fragmentShader
             .replace('#include <common>', `#include <common>
-uniform float uGasTime;
+uniform float uGasTime; uniform vec3 uGasSun;
+varying vec3 vGasNormal; varying vec3 vGasView; varying vec3 vGasPosition;
 float gg_hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float gg_noise(vec2 p){ vec2 i = floor(p), f = fract(p); vec2 u = f*f*(3.0-2.0*f);
   return mix(mix(gg_hash(i), gg_hash(i+vec2(1.0,0.0)), u.x), mix(gg_hash(i+vec2(0.0,1.0)), gg_hash(i+vec2(1.0,1.0)), u.x), u.y); }`)
@@ -949,10 +1050,17 @@ float gg_noise(vec2 p){ vec2 i = floor(p), f = fract(p); vec2 u = f*f*(3.0-2.0*f
   vec2 guv = vMapUv; float lat = (guv.y - 0.5) * 3.14159265;
   float jet = cos(lat * ${jets.toFixed(1)}) * exp(-lat*lat*1.1);
   guv.x += uGasTime * ${speed.toFixed(5)} * (0.4 + jet);
-  float n1 = gg_noise(guv * 16.0 + vec2(uGasTime*0.010, 0.0));
-  float n2 = gg_noise(guv * 16.0 + vec2(0.0, uGasTime*0.008));
-  guv += (vec2(n1, n2) - 0.5) * ${swirl.toFixed(5)};
+  float n1 = gg_noise(guv * ${noiseUv} + vec2(uGasTime*0.010, 0.0));
+  float n2 = gg_noise(guv * ${noiseUv} + vec2(0.0, uGasTime*0.008));
+  guv += (vec2(n1, n2) - 0.5) * ${ (bodyName === 'Uranus' ? 0 : swirl * 0.12).toFixed(5) } + (vec2(n2, n1) - 0.5) * ${turbulence.toFixed(5)};
   vec4 sampledDiffuseColor = texture2D(map, guv); diffuseColor *= sampledDiffuseColor;
+  diffuseColor.rgb *= 1.0 + ${bandStrength.toFixed(3)} * sin(lat * ${ (jets * 2).toFixed(1) } + (n1 - 0.5) * 1.6);
+  ${methaneStreak}
+  float viewMu = max(dot(normalize(vGasNormal), normalize(vGasView)), 0.0);
+  float sunMu = dot(normalize(vGasPosition), normalize(uGasSun));
+  diffuseColor.rgb *= mix(0.76, 1.0, smoothstep(0.0, 0.72, viewMu));
+  diffuseColor.rgb *= 1.0 + vec3(0.07, 0.018, -0.012) * exp(-pow((sunMu - 0.04) * 5.0, 2.0));
+  diffuseColor.a *= smoothstep(0.012, 0.105, viewMu);
 }`)
         }
         return mat
@@ -1095,8 +1203,8 @@ uniform vec3 uSunObj; uniform float uPlanetR; varying vec3 vObjPos;`)
             .replace('#include <begin_vertex>', '#include <begin_vertex>\nvRingShadowPos = position;')
           sh.fragmentShader = sh.fragmentShader
             .replace('#include <common>', '#include <common>\nuniform vec3 uRingSun; uniform float uRingInner; uniform float uRingOuter; varying vec3 vRingShadowPos;')
-            .replace('#include <map_fragment>', [
-              '#include <map_fragment>',
+            .replace('#include <color_fragment>', [
+              '#include <color_fragment>',
               '{',
               '  vec3 L = normalize(uRingSun);',
               '  if (abs(L.y) > 0.025) {',
@@ -1114,15 +1222,20 @@ uniform vec3 uSunObj; uniform float uPlanetR; varying vec3 vObjPos;`)
         material.needsUpdate = true
       }
       // Soft twilight terminator without moving the terminator itself.
-      function softTerminator(mat: THREE.Material) {
+      function softTerminator(mat: THREE.Material, wrapLighting = false) {
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         const anyMat = mat as any
         const prev = anyMat.onBeforeCompile
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         anyMat.onBeforeCompile = (sh: any) => {
           if (prev) prev(sh)
-          for (const pat of ['float dotNL = saturate( dot( geometryNormal, directLight.direction ) );', 'float dotNL = saturate( dot( geometry.normal, directLight.direction ) );'])
-            sh.fragmentShader = sh.fragmentShader.replace(pat, 'float dotNL = pow( saturate( dot( geometryNormal, directLight.direction ) ), 0.72 );')
+          for (const normalExpr of ['geometryNormal', 'geometry.normal']) {
+            const pat = `float dotNL = saturate( dot( ${normalExpr}, directLight.direction ) );`
+            const replacement = wrapLighting
+              ? `float dotNL = saturate( ( dot( ${normalExpr}, directLight.direction ) + 0.16 ) / 1.16 );`
+              : `float dotNL = pow( saturate( dot( ${normalExpr}, directLight.direction ) ), 0.72 );`
+            sh.fragmentShader = sh.fragmentShader.replace(pat, replacement)
+          }
         }
         anyMat.needsUpdate = true
       }
@@ -1168,8 +1281,12 @@ uniform vec3 uSunObj; uniform float uPlanetR; varying vec3 vObjPos;`)
           lodEntries.push(lodTexture('8k_earth_daymap.jpg', {}, mapApplier(m as never, 'map')))
           lodEntries.push(lodTexture('8k_earth_nightmap.jpg', {}, mapApplier(m as never, 'emissiveMap')))
           material = m
-        } else if (p.gas && p.name !== 'Vénus') {
-          material = gasGiantMaterial(null, p.gas)
+        } else if (p.name === 'Vénus') {
+          const m = venusCloudMaterial()
+          lodEntries.push(lodTexture(p.map!, { wrapX: true }, mapApplier(m as never, 'map')))
+          material = m
+        } else if (p.gas) {
+          material = gasGiantMaterial(null, p.gas, p.name)
         } else {
           const m = new THREE.MeshStandardMaterial({ roughness: 0.95, metalness: 0 })
           lodEntries.push(lodTexture(p.map!, {}, mapApplier(m as never, 'map')))
@@ -1178,6 +1295,8 @@ uniform vec3 uSunObj; uniform float uPlanetR; varying vec3 vObjPos;`)
 
         const mesh = new THREE.Mesh(sphereGeo(rad), material)
         mesh.rotation.order = 'ZYX'; mesh.rotation.z = deg(p.tilt); carrier.add(mesh)
+        const gasSun = gasSunLookup.get(material)
+        if (gasSun) gasSunUpdates.push({ mesh, vec: gasSun })
 
         const atmo = ATMOSPHERES[p.name]
         if (atmo) mesh.add(makeAtmosphere(rad, atmo))
@@ -1193,13 +1312,10 @@ uniform vec3 uSunObj; uniform float uPlanetR; varying vec3 vObjPos;`)
           mesh.add(shell.mesh)
           addCloudShadows(material as THREE.MeshStandardMaterial, covTex, mesh, 0.35, 0.03)
         } else if (p.gas && p.name !== 'Vénus') {
-          const saturn = p.name === 'Saturne'
-          const shell = makeVolumetricShell(rad, { mode: 1, r1: 1.0, r2: 1.028, density: saturn ? 3.5 : 7, gain: saturn ? 0.65 : 1.6, jets: p.gas.jets, speed: p.gas.speed * 10 })
-          mesh.add(shell.mesh)
-          lodEntries.push(lodTexture(p.map!, { wrapX: true }, t => { mapApplier(material as never, 'map')(t); shell.mat.uniforms.uMap.value = t }))
+          lodEntries.push(lodTexture(p.map!, { wrapX: true }, mapApplier(material as never, 'map')))
         }
 
-        softTerminator(material)
+        softTerminator(material, !!p.gas && p.name !== 'Vénus')
         if (p.earth) addEarthWaterSpecular(material as THREE.MeshStandardMaterial)
 
         if (p.rings) {
@@ -1235,7 +1351,10 @@ uniform vec3 uSunObj; uniform float uPlanetR; varying vec3 vObjPos;`)
             }
             softTerminator(mMat)
             const mMesh = new THREE.Mesh(sphereGeo(visRad), mMat); mMesh.position.x = rad * m.dist; mPivot.add(mMesh)
-            if (m.name === 'Titan') mMesh.add(makeAtmosphere(visRad, { color: 0xd8a050, intensity: 0.9, h: 1.09 }))
+            if (m.name === 'Titan') mMesh.add(makeAtmosphere(visRad, {
+              outer: 1.09, scaleHeight: 0.08, betaRayleigh: [0.08, 0.11, 0.16],
+              betaMie: [1.1, 0.48, 0.12], mieG: 0.78, strength: 1.4,
+            }))
             moonPivots.push({ pivot: mPivot, period: m.period })
             lodBodies.push({ mesh: mMesh, rad: visRad, entries: mEntries })
             selectables.push({ name: m.name, mesh: mMesh, rad: visRad, moon: true, info: m.info })
@@ -1407,6 +1526,15 @@ uniform vec3 uSunObj; uniform float uPlanetR; varying vec3 vObjPos;`)
           v.mesh.updateWorldMatrix(true, false)
           v.mat.uniforms.uCamPos.value.copy(v.mesh.worldToLocal(_volA.copy(camera.position)))
           v.mat.uniforms.uSunPos.value.copy(v.mesh.worldToLocal(_volB.set(0, 0, 0)))
+        }
+        for (const a of atmosphereEntries) {
+          a.mesh.updateWorldMatrix(true, false)
+          a.camPos.copy(a.mesh.worldToLocal(_volA.copy(camera.position)))
+          a.sunPos.copy(a.mesh.worldToLocal(_volB.set(0, 0, 0)))
+        }
+        for (const g of gasSunUpdates) {
+          g.mesh.updateWorldMatrix(true, false)
+          g.vec.copy(g.mesh.worldToLocal(_volB.set(0, 0, 0)))
         }
         for (const s of cloudShadowUpdates) { s.mesh.updateWorldMatrix(true, false); s.vec.copy(s.mesh.worldToLocal(_volB.set(0, 0, 0))) }
 
