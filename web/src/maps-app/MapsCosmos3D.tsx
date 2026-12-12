@@ -8,6 +8,8 @@ import sphereObjUrl from '../../../common/assets/cosmos/models/sphere.obj?url'
 import { X, Telescope, MapPin } from 'lucide-react'
 import { api, signedUrl } from '@kubuno/sdk'
 import { worldById, type World } from '../services/worlds'
+import { AtmosphereRenderer } from './cosmos/atmosphere/AtmosphereRenderer'
+import { atmospherePreset } from './cosmos/atmosphere/AtmosphereParams'
 
 // Faithful port of the standalone PHP "Système Solaire 3D" (Three.js) into the
 // Kubuno maps module: real star catalog + constellations + Milky Way, a fully
@@ -330,7 +332,7 @@ export function MapsCosmos3D({
         }
         if (lodRef.current) {
           const lb = followed && lodBodies.find(l => l.mesh === (followed as Selectable).mesh)
-          lodRef.current.textContent = lb ? ` · Texture ${lb.entries[0].current} px` : ''
+          lodRef.current.textContent = lb?.entries[0] ? ` · Texture ${lb.entries[0].current} px` : ''
         }
       }
 
@@ -899,7 +901,8 @@ export function MapsCosmos3D({
         sunPos: THREE.Vector3
       }
       const atmosphereEntries: AtmosphereEntry[] = []
-      function makeAtmosphere(rad: number, params: AtmosphereParams) {
+      const newAtmospheres: AtmosphereRenderer[] = []
+      function makeLegacyAtmosphere(rad: number, params: AtmosphereParams) {
         const camPos = new THREE.Vector3()
         const sunPos = new THREE.Vector3()
         const mat = new THREE.ShaderMaterial({
@@ -1028,7 +1031,7 @@ export function MapsCosmos3D({
         // streaks come from low x frequency and finer latitude frequency.
         const noiseUv = bodyName === 'Neptune' ? 'vec2(2.0, 40.0)' : 'vec2(16.0, 16.0)'
         const methaneStreak = bodyName === 'Neptune'
-          ? 'float methane = smoothstep(0.70, 0.82, gg_noise(guv * vec2(74.0, 28.0) + vec2(0.0, uGasTime * 0.003))); diffuseColor.rgb += vec3(0.035, 0.05, 0.07) * methane;'
+          ? 'float methane = smoothstep(0.74, 0.9, gg_noise(guv * vec2(5.0, 90.0) + vec2(uGasTime * 0.004, 0.0))); diffuseColor.rgb += vec3(0.035, 0.05, 0.07) * methane;'
           : ''
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         mat.onBeforeCompile = (sh: any) => {
@@ -1281,10 +1284,9 @@ uniform vec3 uSunObj; uniform float uPlanetR; varying vec3 vObjPos;`)
           lodEntries.push(lodTexture('8k_earth_daymap.jpg', {}, mapApplier(m as never, 'map')))
           lodEntries.push(lodTexture('8k_earth_nightmap.jpg', {}, mapApplier(m as never, 'emissiveMap')))
           material = m
-        } else if (p.name === 'Vénus') {
-          const m = venusCloudMaterial()
-          lodEntries.push(lodTexture(p.map!, { wrapX: true }, mapApplier(m as never, 'map')))
-          material = m
+        } else if (p.name.startsWith('V')) {
+          // The cloud deck is the visible surface; radar terrain stays hidden.
+          material = new THREE.MeshStandardMaterial({ color: 0xf0dda0, roughness: 1, metalness: 0 })
         } else if (p.gas) {
           material = gasGiantMaterial(null, p.gas, p.name)
         } else {
@@ -1298,8 +1300,15 @@ uniform vec3 uSunObj; uniform float uPlanetR; varying vec3 vObjPos;`)
         const gasSun = gasSunLookup.get(material)
         if (gasSun) gasSunUpdates.push({ mesh, vec: gasSun })
 
-        const atmo = ATMOSPHERES[p.name]
-        if (atmo) mesh.add(makeAtmosphere(rad, atmo))
+        if (p.earth || p.name === 'Mars' || p.name.startsWith('V')) {
+          const preset = p.earth ? 'Earth' : p.name === 'Mars' ? 'Mars' : 'Venus'
+          const atmosphere = new AtmosphereRenderer(preset, rad, atmospherePreset(preset))
+          atmosphere.attachDebug(camera)
+          mesh.add(atmosphere.mesh); newAtmospheres.push(atmosphere)
+        } else if (p.gas) {
+          const atmo = ATMOSPHERES[p.name]
+          if (atmo) mesh.add(makeLegacyAtmosphere(rad, atmo))
+        }
 
         if (p.earth) {
           const cloudTex = loadMap(texUrl('8k_earth_clouds.jpg', 2048), { srgb: false, wrapX: true })
@@ -1351,10 +1360,11 @@ uniform vec3 uSunObj; uniform float uPlanetR; varying vec3 vObjPos;`)
             }
             softTerminator(mMat)
             const mMesh = new THREE.Mesh(sphereGeo(visRad), mMat); mMesh.position.x = rad * m.dist; mPivot.add(mMesh)
-            if (m.name === 'Titan') mMesh.add(makeAtmosphere(visRad, {
-              outer: 1.09, scaleHeight: 0.08, betaRayleigh: [0.08, 0.11, 0.16],
-              betaMie: [1.1, 0.48, 0.12], mieG: 0.78, strength: 1.4,
-            }))
+            if (m.name === 'Titan') {
+              const atmosphere = new AtmosphereRenderer('Titan', visRad, atmospherePreset('Titan'))
+              atmosphere.attachDebug(camera)
+              mMesh.add(atmosphere.mesh); newAtmospheres.push(atmosphere)
+            }
             moonPivots.push({ pivot: mPivot, period: m.period })
             lodBodies.push({ mesh: mMesh, rad: visRad, entries: mEntries })
             selectables.push({ name: m.name, mesh: mMesh, rad: visRad, moon: true, info: m.info })
@@ -1532,6 +1542,15 @@ uniform vec3 uSunObj; uniform float uPlanetR; varying vec3 vObjPos;`)
           a.camPos.copy(a.mesh.worldToLocal(_volA.copy(camera.position)))
           a.sunPos.copy(a.mesh.worldToLocal(_volB.set(0, 0, 0)))
         }
+        camera.updateMatrixWorld()
+        const atmosphereFrustum = new THREE.Frustum()
+        atmosphereFrustum.setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse))
+        for (const atmosphere of newAtmospheres) {
+          atmosphere.update(camera, _volB.set(0, 0, 0))
+          const sphere = new THREE.Sphere(new THREE.Vector3(), atmosphere.mesh.geometry.boundingSphere?.radius ?? 1)
+          atmosphere.mesh.getWorldPosition(sphere.center)
+          if (atmosphereFrustum.intersectsSphere(sphere)) atmosphere.renderLuts(renderer)
+        }
         for (const g of gasSunUpdates) {
           g.mesh.updateWorldMatrix(true, false)
           g.vec.copy(g.mesh.worldToLocal(_volB.set(0, 0, 0)))
@@ -1584,6 +1603,7 @@ uniform vec3 uSunObj; uniform float uPlanetR; varying vec3 vObjPos;`)
         })
         disposeSceneResources(scene)
         disposeSceneResources(flareScene)
+        newAtmospheres.forEach(atmosphere => atmosphere.dispose())
         noise3DTex.dispose()
         sunCubeRT.dispose()
         renderer.dispose()
